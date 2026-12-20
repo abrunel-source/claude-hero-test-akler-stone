@@ -11,7 +11,12 @@ body {
   color: #18191c;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  /* clip, not hidden: hidden would turn body into a scroll container and break the sticky hero */
+  overflow-x: clip;
+}
+
+html {
+  scroll-behavior: auto;
 }
 
 button {

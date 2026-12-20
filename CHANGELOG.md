@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Replaced the procedural city with a real MIT-licensed 5-storey BIM building model (`ThatOpen/engine_components`,
+  `school_str.ifc`, converted to glTF with `web-ifc` and `@gltf-transform`), loaded with `GLTFLoader` and
+  `MeshoptDecoder`, self-hosted.
+- Pinned 350vh scroll hero: clipping-plane growth, edge wireframe and frosted concrete materiality, spline camera,
+  projected 3D callouts, progress rail and scroll cue.
+- Added the charcoal Selected Works showcase and footer.
+- CSP `script-src` now allows `'wasm-unsafe-eval'` for the Meshopt decoder; all six security headers kept.
+- Removed the 2D city fallback; failures are recorded in `data-webgl-fallback-reason` and `data-model-error`.
+- Rewrote `tests/verify.cjs` with scroll-stage screenshots and pixel diffs.
+
 ## 0.2.0
 
 - Added Prettier, `.editorconfig` and format scripts.

@@ -1,14 +1,22 @@
 "use client";
 
-import { useCallback, useState, type FormEvent } from "react";
-import CityScene from "./CityScene";
+import { useCallback, useRef, useState, type FormEvent } from "react";
+import BuildingScene from "./BuildingScene";
 import Modal, { CloseButton } from "./Modal";
 import ProjectArt from "./ProjectArt";
+import SelectedWorks from "./SelectedWorks";
+import { CALLOUTS, STAGE_LABELS } from "@/lib/building";
 import { PROJECTS } from "@/lib/projects";
 
 type Panel = null | "menu" | "inquiry" | "project";
 
-const NAV = ["Studio", "Projects", "Practice", "Journal", "Contact"];
+const NAV: [string, string][] = [
+  ["Studio", "#studio"],
+  ["Projects", "#selected-works"],
+  ["Practice", "#studio"],
+  ["Journal", "#studio"],
+  ["Contact", "#studio"],
+];
 
 function Mark({ className = "" }: { className?: string }) {
   return (
@@ -70,6 +78,8 @@ export default function Hero() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const close = useCallback(() => setPanel(null), []);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
   const project = PROJECTS[index];
 
   const step = (d: number) => setIndex((i) => (i + d + PROJECTS.length) % PROJECTS.length);
@@ -93,197 +103,249 @@ export default function Hero() {
 
   return (
     <main>
-      <section
-        className="relative flex h-[100svh] min-h-[640px] flex-col overflow-hidden bg-[linear-gradient(160deg,#F6F7F8_0%,#EBEEF0_100%)] px-5 pb-5 pt-5 md:px-9 md:pb-8 md:pt-7"
-        data-testid="hero"
-      >
-        <CityScene />
-
-        <header className="relative z-10 flex items-center justify-between">
-          <a href="#top" className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.02em] text-[#18191C]">
-            <Mark />
-            Akler &amp; Stone
-          </a>
-          <nav className="flex items-center gap-2" aria-label="Primary">
-            <span className="hidden sm:block">
-              <Pill onClick={openInquiry} testId="start-project-top">
-                Start a project
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-white">
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <rect x="1.5" y="2.5" width="9" height="7" rx="1.5" stroke="#18191C" strokeWidth="1.2" />
-                  </svg>
-                </span>
-              </Pill>
-            </span>
-            <Pill dark onClick={() => setPanel("menu")} testId="menu-open">
-              Menu
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-white/15">
-                <span className="flex gap-[3px]">
-                  <i className="block h-[4px] w-[4px] rounded-full bg-white" />
-                  <i className="block h-[4px] w-[4px] rounded-full bg-white" />
-                </span>
-              </span>
-            </Pill>
-          </nav>
-        </header>
-
-        <h1
-          id="top"
-          className="relative z-10 mt-6 max-w-[14ch] text-[clamp(2.7rem,7.7vw,8.6rem)] font-medium leading-[0.94] tracking-[-0.04em] text-[#18191C] md:mt-8 md:max-w-none"
+      <div ref={wrapRef} className="relative h-[350vh]" data-testid="hero-scroll">
+        <section
+          ref={stageRef}
+          className="sticky top-0 flex h-[100svh] min-h-[640px] flex-col overflow-hidden bg-[linear-gradient(160deg,#F6F7F8_0%,#EBEEF0_100%)] px-5 pb-5 pt-5 md:px-9 md:pb-8 md:pt-7"
+          data-testid="hero"
+          data-scroll-stage="stage-1"
+          data-scroll-progress="0.00"
         >
-          <span className="block whitespace-nowrap">Shaping Spaces</span>
-          <span className="block whitespace-nowrap">
-            That
-            <ArchGlyph />
-            Endure
-          </span>
-        </h1>
+          <BuildingScene wrapRef={wrapRef} stageRef={stageRef} />
 
-        <div className="flex-1" />
-
-        <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-[330px]">
-            <p className="text-[13px] leading-[1.45] tracking-[-0.01em] text-[#2b2d33]">
-              Architecture that places people first.
-              <br />
-              We design homes, workplaces and public
-              <br />
-              spaces built with care, to last.
-            </p>
-            <div className="mt-4 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={openInquiry}
-                data-testid="start-project-bottom"
-                className="h-11 rounded-full bg-[#2a2c31] px-6 text-[13px] font-medium tracking-[-0.01em] text-white transition hover:bg-[#0B0B0D]"
+          <div className="pointer-events-none absolute inset-0 z-10" data-testid="callouts">
+            {CALLOUTS.map((c) => (
+              <div
+                key={c.id}
+                data-callout-pin={c.id}
+                className="absolute left-0 top-0 flex items-center gap-2 opacity-0 will-change-transform"
               >
-                Start Project
-              </button>
-              <button
-                type="button"
-                aria-label="Open project index"
-                data-testid="index-toggle"
-                onClick={() => setPanel("menu")}
-                className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                  <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                  <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                  <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                </svg>
-              </button>
-              <a
-                href="#studio"
-                aria-label="Scroll to studio information"
-                data-testid="scroll-down"
-                className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 3v10M3.5 8.5 8 13l4.5-4.5"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </a>
-            </div>
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#18191C] ring-4 ring-white/70" />
+                <span className="whitespace-nowrap rounded-full bg-white/85 px-3 py-1.5 text-[11px] font-medium tracking-[-0.01em] text-[#18191C] backdrop-blur-md">
+                  {c.label}
+                </span>
+              </div>
+            ))}
           </div>
 
-          <aside
-            className="flex w-full items-stretch gap-2 md:w-[min(46vw,440px)]"
-            aria-label="Featured project"
-            data-testid="feature-card"
+          <div
+            data-stage-rail
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2 top-[62%] z-10 flex items-center gap-3 md:right-5"
           >
-            <div className="flex min-w-0 flex-1 flex-col justify-between rounded-[22px] border border-white/70 bg-white/55 p-4 backdrop-blur-md">
-              <div>
-                <h2
-                  className="text-[15px] font-medium leading-tight tracking-[-0.02em] text-[#18191C]"
-                  data-testid="feature-title"
-                >
-                  {project.title}
-                </h2>
-                <p className="mt-1.5 text-[12px] leading-[1.4] text-[#4b4f57]">{project.blurb}</p>
-              </div>
-              <div className="mt-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Previous project"
-                  data-testid="feature-prev"
-                  onClick={() => step(-1)}
-                  className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <path
-                      d="M7.5 2 3.5 6l4 4"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next project"
-                  data-testid="feature-next"
-                  onClick={() => step(1)}
-                  className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <path
-                      d="M4.5 2 8.5 6l-4 4"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <span
-                  className="ml-auto text-[11px] tabular-nums tracking-[0.04em] text-[#4b4f57]"
-                  data-testid="feature-index"
-                >
-                  {String(index + 1).padStart(2, "0")} / {String(PROJECTS.length).padStart(2, "0")}
-                </span>
-              </div>
-            </div>
-            <div className="relative h-[132px] w-[132px] shrink-0 overflow-hidden rounded-[22px] md:h-[140px] md:w-[140px]">
-              <ProjectArt id={project.id} className="h-full w-full" />
-              <button
-                type="button"
-                aria-label={`Open ${project.title}`}
-                data-testid="feature-open"
-                onClick={() => setPanel("project")}
-                className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-[#0B0B0D] text-white transition hover:scale-105"
-              >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                  <path
-                    d="M3 9 9 3M4 3h5v5"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </div>
-          </aside>
-        </div>
-      </section>
+            <span data-stage-label className="hidden text-[10px] uppercase tracking-[0.08em] text-[#4b4f57] md:block">
+              {STAGE_LABELS[1]}
+            </span>
+            <span className="relative block h-40 w-px bg-[#18191C]/20">
+              <span className="absolute left-0 top-0 block w-px bg-[#18191C]" style={{ height: "var(--rail, 0%)" }} />
+            </span>
+          </div>
 
-      <section id="studio" className="bg-[#F6F7F8] px-5 py-20 md:px-9" data-testid="studio">
-        <div className="mx-auto grid max-w-[1100px] gap-10 md:grid-cols-3">
-          <h2 className="text-3xl font-medium tracking-[-0.03em] text-[#18191C] md:col-span-1">The studio</h2>
-          <p className="text-[15px] leading-relaxed text-[#4b4f57] md:col-span-2">
-            Akler &amp; Stone is an independent architecture practice working across Cape Town and Aarau. We keep the
-            team small, draw everything by hand first and stay with each building from the first sketch to the last
-            handover.
-          </p>
-        </div>
-      </section>
+          <header className="relative z-10 flex items-center justify-between">
+            <a
+              href="#top"
+              className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.02em] text-[#18191C]"
+            >
+              <Mark />
+              Akler &amp; Stone
+            </a>
+            <nav className="flex items-center gap-2" aria-label="Primary">
+              <span className="hidden sm:block">
+                <Pill onClick={openInquiry} testId="start-project-top">
+                  Start a project
+                  <span className="grid h-7 w-7 place-items-center rounded-full bg-white">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <rect x="1.5" y="2.5" width="9" height="7" rx="1.5" stroke="#18191C" strokeWidth="1.2" />
+                    </svg>
+                  </span>
+                </Pill>
+              </span>
+              <Pill dark onClick={() => setPanel("menu")} testId="menu-open">
+                Menu
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-white/15">
+                  <span className="flex gap-[3px]">
+                    <i className="block h-[4px] w-[4px] rounded-full bg-white" />
+                    <i className="block h-[4px] w-[4px] rounded-full bg-white" />
+                  </span>
+                </span>
+              </Pill>
+            </nav>
+          </header>
+
+          <div className="relative z-10 mt-6 md:mt-8">
+            <h1
+              id="top"
+              style={{ opacity: "var(--headline-o, 1)" }}
+              className="max-w-[14ch] text-[clamp(2.7rem,7.7vw,8.6rem)] font-medium leading-[0.94] tracking-[-0.04em] text-[#18191C] md:max-w-none"
+            >
+              <span className="block whitespace-nowrap">Shaping Spaces</span>
+              <span className="block whitespace-nowrap">
+                That
+                <ArchGlyph />
+                Endure
+              </span>
+            </h1>
+            <p
+              style={{ opacity: "var(--thesis-o, 0)" }}
+              className="pointer-events-none absolute left-0 top-0 max-w-[22ch] text-[clamp(1.5rem,3.4vw,3.2rem)] font-medium leading-[1.04] tracking-[-0.03em] text-[#18191C] md:max-w-[26ch]"
+              data-testid="thesis"
+            >
+              Structure first, light second. A frame drawn once and built to hold.
+            </p>
+          </div>
+
+          <div className="flex flex-1 items-end justify-center pb-4">
+            <p
+              style={{ opacity: "var(--cue-o, 1)" }}
+              className="pointer-events-none flex flex-col items-center gap-2 text-[11px] uppercase tracking-[0.1em] text-[#4b4f57]"
+              data-testid="scroll-cue"
+            >
+              Scroll to explore
+              <span className="block h-8 w-px bg-[#18191C]/50" />
+            </p>
+          </div>
+
+          <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div className="max-w-[330px]">
+              <p className="text-[13px] leading-[1.45] tracking-[-0.01em] text-[#2b2d33]">
+                Architecture that places people first.
+                <br />
+                We design homes, workplaces and public
+                <br />
+                spaces built with care, to last.
+              </p>
+              <div className="mt-4 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openInquiry}
+                  data-testid="start-project-bottom"
+                  className="h-11 rounded-full bg-[#2a2c31] px-6 text-[13px] font-medium tracking-[-0.01em] text-white transition hover:bg-[#0B0B0D]"
+                >
+                  Start Project
+                </button>
+                <button
+                  type="button"
+                  aria-label="Open project index"
+                  data-testid="index-toggle"
+                  onClick={() => setPanel("menu")}
+                  className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+                    <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+                    <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+                    <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+                  </svg>
+                </button>
+                <a
+                  href="#selected-works"
+                  aria-label="Scroll to selected works"
+                  data-testid="scroll-down"
+                  className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 3v10M3.5 8.5 8 13l4.5-4.5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </a>
+              </div>
+            </div>
+
+            <aside
+              className="flex w-full items-stretch gap-2 md:w-[min(46vw,440px)]"
+              aria-label="Featured project"
+              data-testid="feature-card"
+            >
+              <div className="flex min-w-0 flex-1 flex-col justify-between rounded-[22px] border border-white/70 bg-white/55 p-4 backdrop-blur-md">
+                <div>
+                  <h2
+                    className="text-[15px] font-medium leading-tight tracking-[-0.02em] text-[#18191C]"
+                    data-testid="feature-title"
+                  >
+                    {project.title}
+                  </h2>
+                  <p className="mt-1.5 text-[12px] leading-[1.4] text-[#4b4f57]">{project.blurb}</p>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Previous project"
+                    data-testid="feature-prev"
+                    onClick={() => step(-1)}
+                    className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path
+                        d="M7.5 2 3.5 6l4 4"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next project"
+                    data-testid="feature-next"
+                    onClick={() => step(1)}
+                    className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path
+                        d="M4.5 2 8.5 6l-4 4"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <span
+                    className="ml-auto text-[11px] tabular-nums tracking-[0.04em] text-[#4b4f57]"
+                    data-testid="feature-index"
+                  >
+                    {String(index + 1).padStart(2, "0")} / {String(PROJECTS.length).padStart(2, "0")}
+                  </span>
+                </div>
+              </div>
+              <div className="relative h-[132px] w-[132px] shrink-0 overflow-hidden rounded-[22px] md:h-[140px] md:w-[140px]">
+                <ProjectArt id={project.id} className="h-full w-full" />
+                <button
+                  type="button"
+                  aria-label={`Open ${project.title}`}
+                  data-testid="feature-open"
+                  onClick={() => setPanel("project")}
+                  className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-[#0B0B0D] text-white transition hover:scale-105"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path
+                      d="M3 9 9 3M4 3h5v5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </div>
+
+      <SelectedWorks
+        onOpenProject={(i) => {
+          setIndex(i);
+          setPanel("project");
+        }}
+        onStart={openInquiry}
+      />
 
       <Modal open={panel === "menu"} onClose={close} label="Navigation" variant="drawer" testId="menu-drawer">
         <div className="flex items-center justify-between">
@@ -291,10 +353,10 @@ export default function Hero() {
           <CloseButton onClick={close} testId="menu-close" />
         </div>
         <ul className="mt-10 space-y-1">
-          {NAV.map((item) => (
+          {NAV.map(([item, href]) => (
             <li key={item}>
               <a
-                href="#studio"
+                href={href}
                 onClick={close}
                 className="block py-1 text-[clamp(2rem,5vw,2.8rem)] font-medium tracking-[-0.04em] text-[#18191C] transition hover:translate-x-1 hover:text-[#585D66]"
               >
