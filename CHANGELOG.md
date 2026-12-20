@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- Rebuilt as a scroll-scrubbed cinematic walkthrough: 180 pre-extracted 1280x720 WebP frames drawn on a DPR-aware
+  canvas with exact `object-fit: cover` crop math, Lenis inertial smoothing and a damped frame index.
+- Progressive priority preloading: first frame, every 8th keyframe, then a six-request queue ordered from the current
+  scroll index. The nearest decoded frame is drawn while others load, so the canvas never goes blank.
+- Blueprint drafting overlay that dissolves from 0% to 12% scroll into the photographic exterior.
+- Four chapters with glassmorphic story bubbles, a clickable chapter rail with live progress, and a MENU drawer with
+  chapter jump links.
+- Golden-hour unit availability cards wired to the `Book a Private Viewing` modal with unit pre-selection.
+- Removed Three.js, `@types/three`, the PBR texture maps, the procedural scene code and the camera clip check.
+- Rewrote `tests/verify.cjs`: nine screenshots, pixel diffs between chapters, blueprint dissolve, rail, menu, modal,
+  reduced-motion and network checks.
+
 ## 0.4.1
 
 - Glazing is now ultra-clear non-transmissive glass (opacity 0.14 to 0.16), so the sauna cabin reads without milkiness.

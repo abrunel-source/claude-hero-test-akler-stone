@@ -19,6 +19,24 @@ html {
   scroll-behavior: auto;
 }
 
+body {
+  touch-action: pan-y;
+}
+
+/* Lenis inertial scrolling */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+
 button {
   cursor: pointer;
 }

@@ -1,5 +1,5 @@
-import Hero from "@/components/Hero";
+import CinemaWalkthrough from "@/components/CinemaWalkthrough";
 
 export default function Page() {
-  return <Hero />;
+  return <CinemaWalkthrough />;
 }

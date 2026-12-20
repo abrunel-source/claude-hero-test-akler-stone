@@ -32,6 +32,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={inter.variable}>
+      <head>
+        <link rel="preload" as="image" href="/frames/frame-0001.webp" fetchPriority="high" />
+      </head>
       <body>{children}</body>
     </html>
   );

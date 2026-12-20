@@ -22,16 +22,4 @@ SOFTWARE.
 
 ---
 
-Third-party assets: public/textures/*.webp
-
-Six PBR texture sets (albedo, roughness, normal) from Poly Haven (https://polyhaven.com),
-released under CC0 1.0 Universal (public domain dedication, no attribution required, given here as a courtesy):
-
-- travertine_*   Poly Haven "marble_01"
-- concrete_*     Poly Haven "concrete_floor_01"
-- oak_*          Poly Haven "oak_veneer_01"
-- cedar_*        Poly Haven "fine_grained_wood"
-- plaster_*      Poly Haven "plastered_wall_04"
-- stone_deck_*   Poly Haven "stone_tiles_02"
-
-Stored as lossless 512x512 WebP.
+Third-party assets: none. The cinema frames in public/frames are the project's own renders.

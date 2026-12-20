@@ -32,6 +32,7 @@ if (!url || !outDir) {
 
 const DESKTOP = { w: 1376, h: 1032 };
 const MOBILE = { w: 390, h: 844 };
+const FRAME_COUNT = 180;
 const SECURITY_HEADERS = [
   "content-security-policy",
   "strict-transport-security",
@@ -42,15 +43,19 @@ const SECURITY_HEADERS = [
 ];
 const MIN_DIFF_PCT = 5;
 
-const STOPS = [
-  ["01-blueprint", "blueprint", 0],
-  ["02-finished-exterior", "exterior", 0.14],
-  ["03-lounge", "lounge", 0.28],
-  ["04-gym", "gym", 0.42],
-  ["05-pool", "pool", 0.56],
-  ["06-sauna", "sauna", 0.7],
-  ["07-apartment", "apartment", 0.84],
-  ["08-enquire", "enquire", 0.97],
+// [file, chapter id, scroll progress]
+const DESKTOP_SHOTS = [
+  ["desktop-ch1-blueprint", "arrival", 0],
+  ["desktop-ch1-exterior", "arrival", 0.16],
+  ["desktop-ch2-lounge-pool", "lounge-pool", 0.38],
+  ["desktop-ch3-sauna-residence", "sauna-residence", 0.65],
+  ["desktop-ch4-golden-hour", "golden-hour", 0.94],
+];
+const MOBILE_SHOTS = [
+  ["mobile-ch1-exterior", "arrival", 0.16],
+  ["mobile-ch2-lounge-pool", "lounge-pool", 0.38],
+  ["mobile-ch3-sauna-residence", "sauna-residence", 0.65],
+  ["mobile-ch4-golden-hour", "golden-hour", 0.94],
 ];
 
 const fail = [];
@@ -59,31 +64,70 @@ const check = (ok, msg) => {
 };
 const count = (page, id) => page.locator(`[data-testid="${id}"]`).count();
 
-/** Scrolls so the hero scroll progress equals `p` and waits for damping, the active stop and a painted frame. */
-async function scrollToProgress(page, p, expectedStop) {
+/** Scrolls so the stage progress equals p and waits for the damped frame index, chapter and fades to settle. */
+async function scrollToProgress(page, p, chapter) {
   await page.evaluate((f) => {
-    const wrap = document.querySelector('[data-testid="hero-scroll"]');
-    const stage = document.querySelector('[data-testid="hero"]');
-    const top = wrap.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo(0, top + f * (wrap.offsetHeight - stage.offsetHeight));
+    const runway = document.querySelector('[data-testid="runway"]');
+    const stage = document.querySelector('[data-testid="stage"]');
+    const top = runway.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top + f * (runway.offsetHeight - stage.offsetHeight));
   }, p);
   await page
     .waitForFunction(
-      ([t, stop]) => {
-        const s = document.querySelector('[data-testid="hero"]');
-        return Math.abs(Number(s.dataset.scrollProgress) - t) <= 0.006 && (!stop || s.dataset.activeStop === stop);
+      ([t, id, frames]) => {
+        const s = document.querySelector('[data-testid="stage"]');
+        const wanted = Math.round(t * (frames - 1));
+        return (
+          Math.abs(Number(s.dataset.scrollProgress) - t) <= 0.006 &&
+          Math.abs(Number(s.dataset.frameIndex) - wanted) <= 0 &&
+          (!id || s.dataset.activeChapter === id)
+        );
       },
-      [p, expectedStop],
+      [p, chapter, FRAME_COUNT],
       { timeout: 20000 },
     )
     .catch(() => undefined);
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(900);
 }
 
 async function stageInfo(page) {
   return page.evaluate(() => {
-    const s = document.querySelector('[data-testid="hero"]');
-    return { stop: s.dataset.activeStop, progress: s.dataset.scrollProgress };
+    const s = document.querySelector('[data-testid="stage"]');
+    return {
+      chapter: s.dataset.activeChapter,
+      progress: Number(s.dataset.scrollProgress),
+      frame: Number(s.dataset.frameIndex),
+      blueprint: Number(s.dataset.blueprintOpacity),
+    };
+  });
+}
+
+/** Spread of the canvas pixels: a blank or flat canvas has a standard deviation near 0. */
+async function canvasSpread(page) {
+  return page.evaluate(() => {
+    const c = document.querySelector("canvas");
+    const copy = document.createElement("canvas");
+    copy.width = c.width;
+    copy.height = c.height;
+    const g = copy.getContext("2d", { willReadFrequently: true });
+    g.drawImage(c, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let sum = 0;
+    let sq = 0;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 64) {
+      const l = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      sum += l;
+      sq += l * l;
+      n++;
+    }
+    const mean = sum / n;
+    return {
+      mean: Number(mean.toFixed(1)),
+      std: Number(Math.sqrt(sq / n - mean * mean).toFixed(1)),
+      w: c.width,
+      h: c.height,
+    };
   });
 }
 
@@ -124,11 +168,11 @@ async function pixelDiff(browser, fileA, fileB) {
   return pct;
 }
 
-/** Visible, in-viewport state of the story bubble for a stop. */
-async function bubbleState(page, id, vp) {
+/** Visible, in-viewport state of an element matching the selector. */
+async function boxState(page, selector, vp) {
   return page.evaluate(
-    ({ id, w, h }) => {
-      const el = document.querySelector(`[data-story-bubble="${id}"]`);
+    ({ selector, w, h }) => {
+      const el = document.querySelector(selector);
       if (!el) return { exists: false };
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
@@ -140,14 +184,15 @@ async function bubbleState(page, id, vp) {
         text: el.textContent.trim().slice(0, 60),
       };
     },
-    { id, w: vp.w, h: vp.h },
+    { selector, w: vp.w, h: vp.h },
   );
 }
 
 async function runInteractions(page) {
   const controls = {};
-  await scrollToProgress(page, 0, "blueprint");
-  controls.homeLink = (await page.locator('header a[href="#top"]').count()) === 1;
+  await scrollToProgress(page, 0, "arrival");
+  controls.homeLink = (await page.locator('header a[href="/"]').count()) === 1;
+  controls.lenisActive = await page.evaluate(() => document.documentElement.classList.contains("lenis"));
 
   await page.click('[data-testid="menu-open"]');
   controls.menuOpen = (await count(page, "menu-drawer")) === 1;
@@ -160,28 +205,46 @@ async function runInteractions(page) {
   await page.locator('[data-testid="menu-drawer-backdrop"]').click({ position: { x: 20, y: 200 } });
   controls.menuBackdrop = (await count(page, "menu-drawer")) === 0;
 
-  // Chapter rail: clicking a stop scrolls straight there.
-  await page.click('[data-chapter-rail] [data-stop="pool"]');
+  // MENU jump link scrolls to the chapter and closes the drawer.
+  await page.click('[data-testid="menu-open"]');
+  await page.click('[data-menu-chapter="sauna-residence"]');
+  controls.menuJump = await page
+    .waitForFunction(
+      () => document.querySelector('[data-testid="stage"]').dataset.activeChapter === "sauna-residence",
+      null,
+      { timeout: 20000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  controls.menuJumpClosed = (await count(page, "menu-drawer")) === 0;
+
+  // Chapter rail: clicking a chapter scrolls there and marks it current.
+  await page.click('[data-chapter-rail] [data-stop="lounge-pool"]');
   controls.railNavigates = await page
-    .waitForFunction(() => document.querySelector('[data-testid="hero"]').dataset.activeStop === "pool", null, {
-      timeout: 20000,
-    })
+    .waitForFunction(
+      () => {
+        const s = document.querySelector('[data-testid="stage"]');
+        return s.dataset.activeChapter === "lounge-pool" && Math.abs(Number(s.dataset.scrollProgress) - 0.38) <= 0.01;
+      },
+      null,
+      { timeout: 20000 },
+    )
     .then(() => true)
     .catch(() => false);
   controls.railAriaCurrent =
-    (await page.locator('[data-chapter-rail] [data-stop="pool"][aria-current="true"]').count()) === 1;
+    (await page.locator('[data-chapter-rail] [data-stop="lounge-pool"][aria-current="true"]').count()) === 1;
+  controls.railProgress = /\d+%/.test(await page.locator("[data-rail-progress]").innerText());
 
   // Viewing modal from the top pill.
   await page.click('[data-testid="book-viewing-top"]');
   controls.topPillOpensViewing = (await count(page, "viewing-modal")) === 1;
   await page.keyboard.press("Escape");
+  controls.viewingEscape = (await count(page, "viewing-modal")) === 0;
 
-  // Enquire stop: unit cards, CTA, modal with unit pre-selection, validation and confirmation.
-  await scrollToProgress(page, 0.97, "enquire");
+  // Unit cards, modal with unit pre-selection, validation and confirmation.
+  await scrollToProgress(page, 0.94, "golden-hour");
   controls.unitCards = (await page.locator('[data-testid="unit-cards"] li').count()) === 3;
   controls.unitCardsVisible = await page.locator('[data-testid="unit-cards"]').isVisible();
-  const cta = page.locator('[data-testid="book-viewing-cta"]');
-  controls.ctaVisible = (await cta.isVisible()) && /Book a Private Viewing/.test(await cta.innerText());
   await page.click('[data-testid="unit-penthouse"]');
   controls.viewingOpen = (await count(page, "viewing-modal")) === 1;
   controls.unitPreselected = (await page.locator('[data-testid="viewing-unit"]').inputValue()) === "penthouse";
@@ -199,6 +262,10 @@ async function runInteractions(page) {
   controls.viewingIsPreview = /preview/i.test(await page.locator('[data-testid="viewing-confirmation"]').innerText());
   await page.click('[data-testid="viewing-close"]');
   controls.viewingClose = (await count(page, "viewing-modal")) === 0;
+  await page.click('[data-testid="unit-one-bed"]');
+  controls.unitOneBedPreselected = (await page.locator('[data-testid="viewing-unit"]').inputValue()) === "one-bed";
+  await page.locator('[data-testid="viewing-modal-backdrop"]').click({ position: { x: 10, y: 10 } });
+  controls.viewingBackdrop = (await count(page, "viewing-modal")) === 0;
 
   for (const [k, v] of Object.entries(controls)) check(v, `control ${k} failed`);
   return controls;
@@ -207,7 +274,7 @@ async function runInteractions(page) {
 async function httpChecks(browser) {
   const ctx = await browser.newContext();
   const out = {};
-  for (const route of ["/", "/robots.txt", "/sitemap.xml"]) {
+  for (const route of ["/", "/frames/frame-0001.webp", "/frames/frame-0180.webp", "/robots.txt", "/sitemap.xml"]) {
     const res = await ctx.request.get(new URL(route, url).toString());
     out[route] = res.status();
     check(res.status() === 200, `HTTP ${route} returned ${res.status()}`);
@@ -216,73 +283,117 @@ async function httpChecks(browser) {
       const missing = SECURITY_HEADERS.filter((h) => !headers[h]);
       check(missing.length === 0, `missing security headers ${missing.join(",")}`);
       check(!headers["x-powered-by"], "x-powered-by header present");
-      check(!/wasm-unsafe-eval/.test(headers["content-security-policy"] || ""), "CSP still allows wasm-unsafe-eval");
+      const html = await res.text();
+      check(
+        /<link[^>]+rel="preload"[^>]+href="\/frames\/frame-0001\.webp"/.test(html) ||
+          /<link[^>]+href="\/frames\/frame-0001\.webp"[^>]+rel="preload"/.test(html),
+        "frame-0001 preload link missing from HTML",
+      );
       out.csp = headers["content-security-policy"];
     }
   }
-  const glb = await ctx.request.get(new URL("/models/architectural-building.glb", url).toString());
-  out.removedGlb = glb.status();
-  check(glb.status() === 404, `removed GLB still served (${glb.status()})`);
+  const gone = await ctx.request.get(new URL("/textures/oak_albedo.webp", url).toString());
+  out.removedTexture = gone.status();
+  check(gone.status() === 404, `removed texture still served (${gone.status()})`);
   await ctx.close();
   return out;
 }
 
-async function openPage(browser, vp) {
-  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, hasTouch: vp.w < 500 });
+async function openPage(browser, vp, extra = {}) {
+  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, hasTouch: vp.w < 500, ...extra });
   const page = await ctx.newPage();
   const consoleErrors = [];
   const pageErrors = [];
+  const badResponses = [];
   page.on("console", (m) => {
-    if (m.type() === "error") consoleErrors.push(m.text());
+    if (m.type() === "error" || m.type() === "warning") consoleErrors.push(`${m.type()}: ${m.text()}`);
   });
   page.on("pageerror", (e) => pageErrors.push(String(e)));
-  await page.goto(url, { waitUntil: "networkidle" });
-  await page.waitForSelector('[data-textures-loaded="true"]', { timeout: 90000, state: "attached" });
-  await page.waitForSelector('[data-scene-ready="true"]', { timeout: 90000, state: "attached" });
-  await page.waitForTimeout(1500);
-  return { ctx, page, consoleErrors, pageErrors };
+  page.on("response", (r) => {
+    if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`);
+  });
+  await page.goto(url, { waitUntil: "load" });
+  await page.waitForSelector('[data-poster-ready="true"]', { timeout: 60000, state: "attached" });
+  await page.waitForFunction(
+    (n) => Number(document.querySelector('[data-testid="stage"]').dataset.framesLoaded) >= n,
+    FRAME_COUNT,
+    { timeout: 120000 },
+  );
+  await page.waitForTimeout(800);
+  return { ctx, page, consoleErrors, pageErrors, badResponses };
 }
 
 async function overflowOf(page) {
   return page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
 }
 
+async function shoot(page, vp, shots, report, prefix) {
+  const files = {};
+  const frames = [];
+  for (const [file, chapter, p] of shots) {
+    await scrollToProgress(page, p, chapter);
+    const dest = path.join(outDir, `${file}.png`);
+    await page.screenshot({ path: dest });
+    files[file] = dest;
+    const info = await stageInfo(page);
+    const spread = await canvasSpread(page);
+    const entry = { file, ...info, canvas: spread };
+    check(info.chapter === chapter, `${prefix} ${file}: active chapter ${info.chapter}, expected ${chapter}`);
+    check(info.frame === Math.round(p * (FRAME_COUNT - 1)), `${prefix} ${file}: frame ${info.frame} for progress ${p}`);
+    check(spread.std > 8, `${prefix} ${file}: canvas looks blank ${JSON.stringify(spread)}`);
+    if (p >= 0.16) {
+      const b = await boxState(page, `[data-story-bubble="${chapter}"]`, vp);
+      entry.bubble = b;
+      check(
+        b.exists && b.visible && b.opacity > 0.9 && b.inside,
+        `${prefix} ${chapter}: story bubble ${JSON.stringify(b)}`,
+      );
+      check(info.blueprint === 0, `${prefix} ${file}: blueprint opacity ${info.blueprint}, expected 0`);
+    } else {
+      check(info.blueprint >= 0.95, `${prefix} ${file}: blueprint opacity ${info.blueprint}, expected ~1`);
+    }
+    if (chapter === "golden-hour") {
+      const u = await boxState(page, "[data-units]", vp);
+      entry.units = u;
+      check(u.exists && u.visible && u.opacity > 0.9 && u.inside, `${prefix} unit cards ${JSON.stringify(u)}`);
+    }
+    frames.push(info.frame);
+    report[prefix].shots.push(entry);
+  }
+  check(
+    frames.every((f, i) => i === 0 || f > frames[i - 1]),
+    `${prefix}: frame index does not advance across chapters ${frames.join(",")}`,
+  );
+  return files;
+}
+
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }),
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox"],
+    args: ["--no-sandbox"],
   });
-  const report = { url, mode };
+  const report = { url, mode, desktop: { shots: [] }, mobile: { shots: [] } };
   report.http = await httpChecks(browser);
 
   {
-    const { ctx, page, consoleErrors, pageErrors } = await openPage(browser, DESKTOP);
-    const attrs = await page.evaluate(() => {
-      const s = document.querySelector('[data-testid="hero"]');
-      return { fallback: s.dataset.webglFallbackReason || null, textureError: s.dataset.textureError || null };
-    });
-    check(!attrs.fallback && !attrs.textureError, `webgl/texture failure ${JSON.stringify(attrs)}`);
-    report.desktop = { stops: [], attrs };
-    const files = {};
-    for (const [file, stop, p] of STOPS) {
-      await scrollToProgress(page, p, stop);
-      const dest = path.join(outDir, `${file}.png`);
-      await page.screenshot({ path: dest });
-      files[file] = dest;
-      const info = await stageInfo(page);
-      const entry = { file, ...info };
-      check(info.stop === stop, `desktop ${file}: active stop ${info.stop}, expected ${stop}`);
-      if (["lounge", "gym", "pool", "sauna", "apartment"].includes(stop)) {
-        const b = await bubbleState(page, stop, DESKTOP);
-        entry.bubble = b;
-        check(
-          b.exists && b.visible && b.opacity > 0.9 && b.inside,
-          `desktop ${stop}: story bubble ${JSON.stringify(b)}`,
-        );
-      }
-      report.desktop.stops.push(entry);
+    const { ctx, page, consoleErrors, pageErrors, badResponses } = await openPage(browser, DESKTOP);
+    const errAttr = await page.evaluate(
+      () => document.querySelector('[data-testid="stage"]').dataset.frameError || null,
+    );
+    check(!errAttr, `desktop: frame error ${errAttr}`);
+
+    // Blueprint dissolve is monotonic: ~1 at 0%, partial at 6%, 0 by 16%.
+    const dissolve = [];
+    for (const p of [0, 0.06, 0.12, 0.16]) {
+      await scrollToProgress(page, p, null);
+      dissolve.push((await stageInfo(page)).blueprint);
     }
+    report.desktop.dissolve = dissolve;
+    check(dissolve[0] >= 0.95 && dissolve[3] === 0, `blueprint dissolve ${dissolve.join(",")}`);
+    check(dissolve[1] > 0.05 && dissolve[1] < 0.95, `blueprint not partial at 6%: ${dissolve[1]}`);
+
+    const files = await shoot(page, DESKTOP, DESKTOP_SHOTS, report, "desktop");
     const overflow = await overflowOf(page);
     check(overflow.sw <= overflow.iw, `desktop: horizontal overflow ${overflow.sw} > ${overflow.iw}`);
     report.desktop.overflow = overflow;
@@ -292,56 +403,68 @@ async function overflowOf(page) {
       h1: document.querySelectorAll("h1").length,
       footer: document.querySelectorAll("footer").length,
       lang: document.documentElement.lang,
-      stageHeight: document.querySelector('[data-testid="hero-scroll"]').offsetHeight / window.innerHeight,
+      runwayVh: document.querySelector('[data-testid="runway"]').offsetHeight / window.innerHeight,
     }));
     check(
       landmarks.header >= 1 && landmarks.main === 1 && landmarks.h1 === 1 && landmarks.footer === 1,
       `desktop: landmarks ${JSON.stringify(landmarks)}`,
     );
     check(landmarks.lang === "en", `desktop: html lang ${landmarks.lang}`);
-    check(
-      Math.abs(landmarks.stageHeight - 10) < 0.05,
-      `desktop: scroll height ${landmarks.stageHeight}vh/100, expected 10`,
-    );
+    check(Math.abs(landmarks.runwayVh - 8) < 0.05, `desktop: runway ${landmarks.runwayVh}vh/100, expected 8`);
     report.desktop.landmarks = landmarks;
 
     report.desktop.controls = await runInteractions(page);
     check(consoleErrors.length === 0, `desktop: console errors ${JSON.stringify(consoleErrors)}`);
     check(pageErrors.length === 0, `desktop: page errors ${JSON.stringify(pageErrors)}`);
+    check(badResponses.length === 0, `desktop: 4xx/5xx responses ${JSON.stringify(badResponses)}`);
     report.desktop.consoleErrors = consoleErrors.length;
     report.desktop.pageErrors = pageErrors.length;
+    report.desktop.badResponses = badResponses.length;
     await ctx.close();
 
     report.diffs = {};
-    for (let i = 0; i < STOPS.length - 1; i++) {
-      const a = STOPS[i][0];
-      const b = STOPS[i + 1][0];
-      const pct = await pixelDiff(browser, files[a], files[b]);
-      report.diffs[`${a}->${b}`] = Number(pct.toFixed(2));
-      check(pct > MIN_DIFF_PCT, `pixel diff ${a}->${b} is ${pct.toFixed(2)}%, needs > ${MIN_DIFF_PCT}%`);
+    const names = DESKTOP_SHOTS.map((s) => s[0]);
+    for (let i = 0; i < names.length - 1; i++) {
+      const pct = await pixelDiff(browser, files[names[i]], files[names[i + 1]]);
+      report.diffs[`${names[i]}->${names[i + 1]}`] = Number(pct.toFixed(2));
+      check(
+        pct > MIN_DIFF_PCT,
+        `pixel diff ${names[i]}->${names[i + 1]} is ${pct.toFixed(2)}%, needs > ${MIN_DIFF_PCT}%`,
+      );
     }
   }
 
   {
-    const { ctx, page, consoleErrors, pageErrors } = await openPage(browser, MOBILE);
-    report.mobile = { stops: [] };
-    for (const [file, stop, p] of [
-      ["mobile-05-pool", "pool", 0.56],
-      ["mobile-07-apartment", "apartment", 0.84],
-    ]) {
-      await scrollToProgress(page, p, stop);
-      await page.screenshot({ path: path.join(outDir, `${file}.png`) });
-      const b = await bubbleState(page, stop, MOBILE);
-      report.mobile.stops.push({ file, bubble: b });
-      check(b.exists && b.visible && b.opacity > 0.9 && b.inside, `mobile ${stop}: story bubble ${JSON.stringify(b)}`);
-    }
+    const { ctx, page, consoleErrors, pageErrors, badResponses } = await openPage(browser, MOBILE);
+    await shoot(page, MOBILE, MOBILE_SHOTS, report, "mobile");
     const overflow = await overflowOf(page);
     check(overflow.sw <= overflow.iw, `mobile: horizontal overflow ${overflow.sw} > ${overflow.iw}`);
     report.mobile.overflow = overflow;
     check(consoleErrors.length === 0, `mobile: console errors ${JSON.stringify(consoleErrors)}`);
     check(pageErrors.length === 0, `mobile: page errors ${JSON.stringify(pageErrors)}`);
+    check(badResponses.length === 0, `mobile: 4xx/5xx responses ${JSON.stringify(badResponses)}`);
     report.mobile.consoleErrors = consoleErrors.length;
     report.mobile.pageErrors = pageErrors.length;
+    await ctx.close();
+  }
+
+  {
+    // Reduced motion: no Lenis smoothing and the frame snaps straight to the scroll position.
+    const { ctx, page } = await openPage(browser, DESKTOP, { reducedMotion: "reduce" });
+    const lenis = await page.evaluate(() => document.documentElement.classList.contains("lenis"));
+    await page.evaluate(() => {
+      const runway = document.querySelector('[data-testid="runway"]');
+      const stage = document.querySelector('[data-testid="stage"]');
+      window.scrollTo(
+        0,
+        runway.getBoundingClientRect().top + window.scrollY + 0.5 * (runway.offsetHeight - stage.offsetHeight),
+      );
+    });
+    await page.waitForTimeout(300);
+    const info = await stageInfo(page);
+    report.reducedMotion = { lenis, ...info };
+    check(!lenis, "reduced motion: Lenis still active");
+    check(info.frame === Math.round(0.5 * (FRAME_COUNT - 1)), `reduced motion: frame ${info.frame} did not snap`);
     await ctx.close();
   }
 

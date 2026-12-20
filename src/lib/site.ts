@@ -6,4 +6,4 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://claude-her
 
 export const SITE_TITLE = "The Akler Residence | Akler & Stone";
 export const SITE_DESCRIPTION =
-  "Walk through The Akler Residence by Akler & Stone: a scroll-driven 3D tour from blueprint to a finished luxury apartment complex with lounge, gym, heated lap pool, Nordic sauna and a show apartment.";
+  "Walk through The Akler Residence by Akler & Stone: a scroll-scrubbed cinematic tour from a water court and a lounge with a heated lap pool to a Nordic sauna, a show residence and a golden-hour terrace.";
