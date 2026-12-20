@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 /** The six CC0 Poly Haven PBR sets staged in public/textures (albedo, roughness and normal each, lossless WebP). */
 export const TEXTURE_SETS = [
-  { name: "travertine", tile: 2.2 },
+  { name: "travertine", tile: 1.1 },
   { name: "concrete", tile: 2.6 },
   { name: "oak", tile: 1.3 },
   { name: "cedar", tile: 1.1 },
@@ -141,23 +141,21 @@ export function createMaterials(renderer: THREE.WebGLRenderer, hooks: TextureHoo
   const shadowTex = radialShadow();
   textures.push(linenBump, rubberBump, ripple, shadowTex);
 
-  const glass = (tint: number) =>
+  /** Ultra-clear architectural glass: no transmission pass, so nothing behind it is ever washed out or milky. */
+  const glass = (opacity: number) =>
     new THREE.MeshPhysicalMaterial({
-      color: tint,
-      transmission: 0.78,
-      ior: 1.5,
+      color: 0xd8e2e6,
+      transparent: true,
+      opacity,
       roughness: 0.05,
-      specularIntensity: 0.45,
-      thickness: 0.25,
-      metalness: 0,
-      attenuationColor: new THREE.Color(0xb9c4bf),
-      attenuationDistance: 3,
-      transparent: false,
+      metalness: 0.12,
+      depthWrite: false,
+      envMapIntensity: 1.4,
     });
 
   const m = {
-    travertine: pbr("travertine", 0xd8d1c4, 0.8, 0.5),
-    travertineDeck: pbr("travertine", 0xcfc8ba, 1, 0.6),
+    travertine: pbr("travertine", 0xeae5dc, 0.8, 0.5),
+    travertineDeck: pbr("travertine", 0xe0dbd1, 1, 0.6),
     concrete: pbr("concrete", 0xb9b5ae, 1, 0.8),
     oak: pbr("oak", 0xa88f74, 0.9, 0.7),
     oakSmoked: pbr("oak", 0x6f5a47, 0.85, 0.7),
@@ -169,18 +167,31 @@ export function createMaterials(renderer: THREE.WebGLRenderer, hooks: TextureHoo
     stoneDeck: pbr("stone_deck", 0xa9a39a, 1, 0.8),
     basalt: pbr("stone_deck", 0x38383a, 0.8, 0.9),
     poolTile: pbr("stone_deck", 0x6a8084, 0.7, 0.6),
-    ground: pbr("stone_deck", 0xb9b4aa, 1, 0.8),
+    ground: pbr("stone_deck", 0x8f8b85, 1, 0.8),
+    plinth: pbr("stone_deck", 0x56534f, 0.95, 0.9),
+    lawn: pbr("plaster", 0x6c7757, 1, 0.9),
+    bark: new THREE.MeshStandardMaterial({ color: 0x2c2723, roughness: 0.9 }),
+    leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide }),
+    blade: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }),
+    courtWater: new THREE.MeshPhysicalMaterial({
+      color: 0x0d1a1d,
+      roughness: 0.03,
+      metalness: 0.35,
+      envMapIntensity: 1.8,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+    }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x242220, metalness: 0.85, roughness: 0.32 }),
     brass: new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 1, roughness: 0.3 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x1b1c1e, metalness: 0.8, roughness: 0.45 }),
     chrome: new THREE.MeshStandardMaterial({ color: 0x9a9da0, metalness: 0.95, roughness: 0.28 }),
-    mirror: new THREE.MeshStandardMaterial({ color: 0xd2d6d8, metalness: 1, roughness: 0.04 }),
+    mirror: new THREE.MeshPhysicalMaterial({ color: 0xe6eaee, metalness: 0.96, roughness: 0.03, envMapIntensity: 2.0 }),
     charcoal: new THREE.MeshStandardMaterial({ color: 0x2b2c2e, roughness: 0.82, metalness: 0.05 }),
     linen: new THREE.MeshStandardMaterial({ color: 0xcdc1aa, roughness: 1, bumpMap: linenBump, bumpScale: 1.2 }),
     linenLight: new THREE.MeshStandardMaterial({ color: 0xe0d6c3, roughness: 1, bumpMap: linenBump, bumpScale: 1.2 }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x2e2e31, roughness: 0.95, bumpMap: rubberBump, bumpScale: 1.6 }),
-    glass: glass(0xe6ece9),
-    glassSauna: Object.assign(glass(0xffffff), { envMapIntensity: 0.2, roughness: 0.01, specularIntensity: 0.12 }),
+    glass: glass(0.16),
+    glassSauna: glass(0.14),
     water: new THREE.MeshPhysicalMaterial({
       color: 0x194852,
       roughness: 0.06,

@@ -6,6 +6,8 @@ import {
   GALLERIES,
   GALLERY_H,
   GALLERY_HW,
+  GYM_RACK,
+  PLUNGE,
   PORTAL_H,
   POOL,
   ROOMS,
@@ -255,43 +257,92 @@ class Builder {
     if (y1 - y0 > 3.4) this.box(parent, bronze, x0, x1, y0 + 3.0, y0 + 3.08, z - 0.12, z + 0.12, { cast: false });
   }
 
-  shrub(parent: THREE.Object3D, x: number, y: number, z: number, s: number, seed: number) {
-    const mats = [this.m.sage, this.m.olive, this.m.grass];
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    for (let i = 0; i < 12; i++) {
-      const r = s * (0.22 + rnd(seed + i) * 0.22);
-      const clump = this.sphere(
-        g,
-        mats[(seed + i) % 3],
-        (rnd(seed + i * 3) - 0.5) * s * 1.7,
-        r * 0.55,
-        (rnd(seed + i * 7) - 0.5) * s * 1.2,
-        r,
-        2,
-      );
-      clump.scale.y = 0.7;
+  /** Fine upright ornamental grasses: one InstancedMesh of thin tapered blades over a soil rectangle. */
+  grasses(parent: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, y: number, seed: number) {
+    const count = Math.min(900, Math.max(40, Math.round((x1 - x0) * (z1 - z0) * 140)));
+    const geo = this.cached("blade", () => new THREE.ConeGeometry(0.014, 0.8, 3, 1).translate(0, 0.4, 0));
+    const mesh = new THREE.InstancedMesh(geo, this.m.blade, count);
+    const tones = [0x6a7a58, 0x58694a, 0x7d8a62, 0x4f5f43];
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const k = seed * 131 + i;
+      dummy.position.set(x0 + 0.1 + rnd(k) * (x1 - x0 - 0.2), y, z0 + 0.1 + rnd(k + 0.37) * (z1 - z0 - 0.2));
+      dummy.rotation.set((rnd(k + 0.71) - 0.5) * 0.55, rnd(k + 0.13) * 6.28, (rnd(k + 0.91) - 0.5) * 0.55);
+      const s = 0.55 + rnd(k + 0.53) * 1.1;
+      dummy.scale.set(1, s, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, col.setHex(tones[Math.floor(rnd(k + 0.29) * tones.length)]));
     }
-    parent.add(g);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
   }
 
+  /** Slender architectural tree: tapered dark trunk, angled branches and hundreds of thin instanced leaf blades. */
   tree(parent: THREE.Object3D, x: number, z: number, h: number, seed: number) {
-    const th = h * 0.62;
-    this.cyl(parent, this.m.oakSmoked, x, th * 0.3, z, 0.06, 0.1, th * 0.6, 10);
-    const mats = [this.m.olive, this.m.sage, this.m.grass];
-    for (let i = 0; i < 16; i++) {
-      const r = th * (0.1 + rnd(seed + i) * 0.08);
-      const clump = this.sphere(
-        parent,
-        mats[i % 3],
-        x + (rnd(seed + i * 2) - 0.5) * th * 0.55,
-        th * 0.62 + rnd(seed + i * 5) * th * 0.4,
-        z + (rnd(seed + i * 4) - 0.5) * th * 0.55,
-        r,
-        2,
-      );
-      clump.scale.y = 0.85;
+    const m = this.m;
+    const fork = h * 0.5;
+    const lean = (rnd(seed) - 0.5) * 0.06;
+    const trunk = this.cyl(
+      parent,
+      m.bark,
+      x + lean * fork * 0.5,
+      fork / 2,
+      z,
+      0.045 * (h / 6),
+      0.09 * (h / 6),
+      fork,
+      10,
+    );
+    trunk.rotation.z = -lean;
+    const up = new THREE.Vector3(0, 1, 0);
+    const dir = new THREE.Vector3();
+    const branches = 6;
+    const per = 260;
+    const leafGeo = this.cached("leaf", () => new THREE.PlaneGeometry(0.27, 0.09));
+    const leaves = new THREE.InstancedMesh(leafGeo, m.leaf, branches * per);
+    const greens = [0x4e5d46, 0x5c6c52, 0x3e4c38];
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const origin = new THREE.Vector3(x + lean * fork, fork, z);
+    let n = 0;
+    for (let b = 0; b < branches; b++) {
+      const a = (b / branches) * Math.PI * 2 + rnd(seed + b) * 0.8;
+      const tilt = 0.55 + rnd(seed + b * 3) * 0.5;
+      const len = h * (0.3 + rnd(seed + b * 5) * 0.14);
+      dir.set(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a)).normalize();
+      const limb = this.cyl(parent, m.bark, 0, 0, 0, 0.012, 0.03, len, 6, { recv: false });
+      limb.position.copy(origin).addScaledVector(dir, len / 2);
+      limb.quaternion.setFromUnitVectors(up, dir);
+      for (let i = 0; i < per; i++) {
+        const k = seed * 977 + b * 211 + i;
+        const t = 0.3 + rnd(k) * 0.85;
+        const spread = h * 0.07 * (0.5 + t);
+        dummy.position
+          .copy(origin)
+          .addScaledVector(dir, len * t)
+          .add(
+            new THREE.Vector3(
+              (rnd(k + 0.1) - 0.5) * 2 * spread,
+              (rnd(k + 0.2) - 0.5) * spread,
+              (rnd(k + 0.3) - 0.5) * 2 * spread,
+            ),
+          );
+        dummy.rotation.set(rnd(k + 0.4) * 6.28, rnd(k + 0.5) * 6.28, rnd(k + 0.6) * 6.28);
+        const s = 0.75 + rnd(k + 0.7) * 0.7;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        leaves.setMatrixAt(n, dummy.matrix);
+        leaves.setColorAt(n, col.setHex(greens[Math.floor(rnd(k + 0.8) * greens.length)]));
+        n++;
+      }
     }
+    leaves.castShadow = true;
+    leaves.receiveShadow = true;
+    parent.add(leaves);
   }
 
   planter(parent: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, seed: number, h = 0.55) {
@@ -299,17 +350,7 @@ class Builder {
     this.box(parent, this.m.plasterDark, x0 + 0.08, x1 - 0.08, h - 0.04, h + 0.02, z0 + 0.08, z1 - 0.08, {
       cast: false,
     });
-    const n = Math.max(1, Math.round((x1 - x0) / 1.4));
-    for (let i = 0; i < n; i++) {
-      this.shrub(
-        parent,
-        x0 + ((x1 - x0) * (i + 0.5)) / n,
-        h,
-        (z0 + z1) / 2,
-        0.55 + rnd(seed + i) * 0.25,
-        seed + i * 11,
-      );
-    }
+    this.grasses(parent, x0 + 0.08, x1 - 0.08, z0 + 0.08, z1 - 0.08, h, seed);
   }
 }
 
@@ -484,23 +525,38 @@ function lounge(b: Builder) {
   b.round(g, m.travertine, 3.0, 0.24, -1.7, 0.7, 0.48, 0.7, 0.2);
   b.contact(g, 4.6, -2.9, 2.2, 1.3);
   // brass ring pendants
-  for (const [x, z, rad] of [
-    [-3, -1.5, 0.75],
-    [0, -3.5, 0.6],
-    [3.2, 1.2, 0.7],
+  for (const [x, z, rad, y] of [
+    [-3, -1.5, 0.75, 4.6],
+    [0, -3.5, 0.6, 4.6],
+    [3.2, 1.2, 0.7, 4.6],
+    [4.6, -3.1, 0.95, 3.7],
+    [6.9, -3.4, 0.6, 3.9],
   ] as const) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.022, 10, 56), m.brass);
-    ring.position.set(x, 5.2, z);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.018, 10, 64), m.brass);
+    ring.position.set(x, y, z);
     ring.rotation.x = Math.PI / 2;
     b.geos.set(`ring${x}${z}`, ring.geometry);
     g.add(ring);
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(rad - 0.04, 0.012, 8, 56), m.warm);
-    glow.position.set(x, 5.18, z);
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(rad - 0.035, 0.01, 8, 64), m.warm);
+    glow.position.set(x, y - 0.02, z);
     glow.rotation.x = Math.PI / 2;
     b.geos.set(`ringg${x}${z}`, glow.geometry);
     g.add(glow);
+    const drop = r.h - y;
     for (const a of [0, 2.1, 4.2])
-      b.cyl(g, m.steel, x + Math.cos(a) * rad, 6.1, z + Math.sin(a) * rad, 0.004, 0.004, 1.8, 4, { cast: false });
+      b.cyl(g, m.steel, x + Math.cos(a) * rad, y + drop / 2, z + Math.sin(a) * rad, 0.003, 0.003, drop, 4, {
+        cast: false,
+      });
+  }
+  // bronze shadow-gap skirting and framed artwork on the quiet back wall
+  b.box(g, m.bronze, r.x0 + T, r.x1 - T, 0, 0.1, r.z0 + T, r.z0 + T + 0.025, { cast: false });
+  b.box(g, m.bronze, r.x0 + T, r.x0 + T + 0.025, 0, 0.1, r.z0 + T, r.z1 - T, { cast: false });
+  for (const [x0, x1] of [
+    [-2.2, -0.4],
+    [0.2, 2.0],
+  ] as const) {
+    b.box(g, m.bronze, x0 - 0.05, x1 + 0.05, 1.45, 3.05, r.z0 + T, r.z0 + T + 0.05, { cast: false });
+    b.box(g, m.plasterDark, x0, x1, 1.5, 3.0, r.z0 + T + 0.05, r.z0 + T + 0.06, { cast: false });
   }
   // olive in a concrete pot
   b.cyl(g, m.concrete, -7.6, 0.45, -1, 0.42, 0.34, 0.9, 24);
@@ -567,8 +623,8 @@ function gym(b: Builder) {
   }
   b.box(g, m.bronze, r.x0 + T, r.x1 - T, 2.9, 2.96, r.z0 + T, r.z0 + T + 0.05, { cast: false });
   // equipment
-  for (const id of [19.5, 22.5, 25.5]) treadmill(b, g, id, -6.2);
-  const rk = [26.5, 4.8] as const;
+  for (const id of [21.5, 24.5, 27.5]) treadmill(b, g, id, -6.2);
+  const rk = GYM_RACK;
   for (const sx of [-1.15, 1.15])
     for (const sz of [-0.95, 0.95])
       b.box(g, m.steel, rk[0] + sx - 0.05, rk[0] + sx + 0.05, 0, 2.4, rk[1] + sz - 0.05, rk[1] + sz + 0.05);
@@ -581,10 +637,10 @@ function gym(b: Builder) {
   barbell(b, g, rk[0], 1.36, rk[1] - 0.95);
   b.box(g, m.rubber, rk[0] - 1.4, rk[0] + 1.4, 0.0, 0.05, rk[1] - 1.2, rk[1] + 1.2, { cast: false });
   b.contact(g, rk[0], rk[1], 2.8, 2.4);
-  b.round(g, m.charcoal, 21.5, 0.45, 5.2, 1.3, 0.12, 0.5, 0.04);
-  for (const x of [21.0, 22.0]) b.box(g, m.steel, x - 0.03, x + 0.03, 0, 0.4, 5.0, 5.4, { cast: false });
-  b.contact(g, 21.5, 5.2, 1.5, 0.7);
-  dumbbellRack(b, g, 18.2, 5.7);
+  b.round(g, m.charcoal, 22.4, 0.45, -1.6, 1.3, 0.12, 0.5, 0.04);
+  for (const x of [21.9, 22.9]) b.box(g, m.steel, x - 0.03, x + 0.03, 0, 0.4, -1.8, -1.4, { cast: false });
+  b.contact(g, 22.4, -1.6, 1.5, 0.7);
+  dumbbellRack(b, g, 28.6, -2.6);
   b.planter(g, r.x0 + 1, r.x1 - 1, r.z1 + 1.2, r.z1 + 2.2, 31);
 }
 
@@ -697,10 +753,23 @@ function sauna(b: Builder) {
     );
   b.contact(g, 81.15, c.z1 - 0.75, 1.7, 1.1);
   // dark basalt cold plunge with a stone bench
-  b.box(g, m.basalt, 75, 81, 0, 0.55, 3.7, 6.7);
-  b.box(g, m.water, 75.25, 80.75, 0.5, 0.53, 3.95, 6.45, { cast: false });
+  const pl = PLUNGE;
+  b.box(g, m.basalt, pl.cx - pl.w / 2, pl.cx + pl.w / 2, 0, 0.55, pl.cz - pl.d / 2, pl.cz + pl.d / 2);
+  b.box(
+    g,
+    m.courtWater,
+    pl.cx - pl.w / 2 + 0.25,
+    pl.cx + pl.w / 2 - 0.25,
+    0.5,
+    0.53,
+    pl.cz - pl.d / 2 + 0.25,
+    pl.cz + pl.d / 2 - 0.25,
+    {
+      cast: false,
+    },
+  );
   b.box(g, m.travertine, 74.6, 81.4, 0, 0.46, 7.0, 7.6);
-  b.contact(g, 78, 5.2, 6.6, 3.6);
+  b.contact(g, pl.cx, pl.cz, pl.w + 0.8, pl.d + 0.8);
   b.cyl(g, m.cedar, 83.4, 0.2, -2.2, 0.22, 0.2, 0.4, 24);
   b.box(g, m.linenLight, 72.2, 73.0, 0.9, 1.2, -4.0, -3.4);
   b.box(g, m.bronze, 72.0, 72.04, 0.3, 1.3, -4.2, -3.2, { cast: false });
@@ -806,8 +875,39 @@ function exterior(b: Builder) {
   const g = b.group("exterior");
   const S = STACK;
   // forecourt, paths and ground
-  b.box(g, m.travertineDeck, -16, 24, -0.3, -0.005, 8, 24, { cast: false });
+  // dark-stone site plinth with a wide honed travertine arrival terrace, a reflective water court,
+  // board-formed concrete perimeter walls and muted sage lawn beds
+  b.box(g, m.plinth, -60, 160, -0.7, -0.1, -26, 136, { cast: false });
+  b.box(g, m.travertineDeck, -18, 24, -0.3, -0.005, 8, 28, { cast: false });
   b.box(g, m.stoneDeck, 24, 118, -0.3, -0.005, 8.5, 14, { cast: false });
+  for (const [x0, x1, z0, z1] of [
+    [-60, 160, 135.5, 136],
+    [-60, 160, -26, -25.5],
+    [-60, -59.5, -26, 136],
+    [159.5, 160, -26, 136],
+  ] as const)
+    b.box(g, m.concrete, x0 - 0.2, x1 + 0.2, -0.3, 0.45, z0 - 0.2, z1 + 0.2, { cast: false });
+  for (const [x0, x1, z0, z1] of [
+    [-59, -18.6, -25, 135],
+    [24.5, 159, 15, 135],
+    [-18.6, 24.5, 28.4, 135],
+    [-18.6, 159, -25, -9.5],
+    [119, 159, -9.5, 15],
+  ] as const)
+    b.box(g, m.lawn, x0, x1, -0.3, 0.04, z0, z1, { cast: false });
+  // reflective water court: dark still water inside a travertine coping ring
+  b.box(g, m.courtWater, 11.4, 23.4, 0.0, 0.07, 13.4, 25.4, { cast: false });
+  for (const [x0, x1, z0, z1] of [
+    [11.0, 23.8, 13.0, 13.4],
+    [11.0, 23.8, 25.4, 25.8],
+    [11.0, 11.4, 13.4, 25.4],
+    [23.4, 23.8, 13.4, 25.4],
+  ] as const)
+    b.box(g, m.travertine, x0, x1, -0.01, 0.1, z0, z1, { cast: false });
+  // lawn beds planted with ornamental grasses
+  b.grasses(g, 24.5, 40, 16, 22, 0.04, 61);
+  b.grasses(g, -25.6, -19, -2, 12, 0.04, 67);
+  b.grasses(g, 60, 84, 24, 30, 0.04, 71);
   // residential stack: two floors of glazed apartments with cantilevered balconies
   const top = S.y0 + 0.45;
   for (let k = 0; k < S.count; k++) {
@@ -857,16 +957,31 @@ function exterior(b: Builder) {
   b.planter(g, 70, 84, 10.4, 11.4, 35, 0.5);
   b.planter(g, 92, 108, 10.4, 11.4, 45, 0.5);
   for (const [x, z, h, s] of [
-    [-13, 14, 7.5, 1],
-    [11, 15, 8.2, 2],
-    [21, 12, 6.4, 3],
-    [44, 13, 7.0, 4],
-    [60, 14, 8.0, 5],
-    [88, 13, 7.2, 6],
-    [-6, -13, 8, 7],
-    [40, -14, 7.5, 8],
-    [72, -13, 8.4, 9],
-    [104, -14, 7, 10],
+    [-22, 12, 7.5, 1],
+    [9.5, 17, 8.2, 2],
+    [28, 19, 6.6, 3],
+    [46, 20, 7.2, 4],
+    [62, 21, 8.0, 5],
+    [90, 20, 7.4, 6],
+    [-6, -14, 8, 7],
+    [40, -15, 7.5, 8],
+    [72, -14, 8.4, 9],
+    [104, -15, 7, 10],
+    [-22, -8, 7, 11],
+    [120, 19, 7.6, 12],
+    [124, -12, 7.2, 13],
+    [26, 12.6, 6.2, 14],
+    [-4, 40, 7.4, 15],
+    [34, 44, 7.8, 16],
+    [76, 38, 8.2, 17],
+    [108, 46, 7.2, 18],
+    [14, 58, 7.6, 19],
+    [58, 60, 8.0, 20],
+    [-10, 84, 7.2, 21],
+    [118, 80, 7.8, 22],
+    [28, 100, 8.2, 23],
+    [96, 104, 7.4, 24],
+    [4, 120, 7.8, 25],
   ] as const)
     b.tree(g, x, z, h, s * 13);
 }

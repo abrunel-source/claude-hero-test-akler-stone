@@ -38,6 +38,10 @@ export const BALCONY = { x0: 111, x1: 117, z0: -8, z1: 8 };
 export const POOL = { x0: 39, x1: 64, z0: -7, z1: -1.8, depth: 1.5 };
 export const STACK = { x0: -9, x1: 16, z0: -6, z1: 8, y0: 7, floor: 3.5, count: 2, balcony: 2.6 };
 
+/** Squat rack centre and the cold plunge footprint (shared by the scene builder and the clipping check). */
+export const GYM_RACK = [25.6, -2.4] as const;
+export const PLUNGE = { cx: 82.3, cz: -0.65, w: 4.2, d: 2.3 };
+
 export const BUILDING_X0 = -9;
 export const BUILDING_X1 = 117;
 export const BUILDING_TOP = STACK.y0 + STACK.floor * STACK.count + 0.6;
@@ -53,12 +57,12 @@ export const FURNITURE: FurnitureBox[] = [
   { id: "loungeTable", cx: 4.6, cz: -2.9, w: 2.0, d: 1.1, h: 0.4 },
   { id: "loungeColumnW", cx: -6.5, cz: 6.2, w: 0.6, d: 0.6, h: 7 },
   { id: "loungeColumnE", cx: 6.5, cz: 6.2, w: 0.6, d: 0.6, h: 7 },
-  { id: "treadmill1", cx: 19.5, cz: -6.2, w: 0.9, d: 2.0, h: 1.5 },
-  { id: "treadmill2", cx: 22.5, cz: -6.2, w: 0.9, d: 2.0, h: 1.5 },
-  { id: "treadmill3", cx: 25.5, cz: -6.2, w: 0.9, d: 2.0, h: 1.5 },
-  { id: "rack", cx: 26.5, cz: 4.8, w: 2.6, d: 2.2, h: 2.4 },
-  { id: "bench", cx: 21.5, cz: 5.2, w: 1.4, d: 0.6, h: 0.5 },
-  { id: "dumbbells", cx: 18.2, cz: 5.6, w: 2.2, d: 0.6, h: 1.0 },
+  { id: "treadmill1", cx: 21.5, cz: -6.2, w: 0.9, d: 2.0, h: 1.5 },
+  { id: "treadmill2", cx: 24.5, cz: -6.2, w: 0.9, d: 2.0, h: 1.5 },
+  { id: "treadmill3", cx: 27.5, cz: -6.2, w: 0.9, d: 2.0, h: 1.5 },
+  { id: "rack", cx: GYM_RACK[0], cz: GYM_RACK[1], w: 2.6, d: 2.2, h: 2.4 },
+  { id: "bench", cx: 22.4, cz: -1.6, w: 1.4, d: 0.6, h: 0.5 },
+  { id: "dumbbells", cx: 28.6, cz: -2.6, w: 2.2, d: 0.6, h: 1.0 },
   { id: "loungers", cx: 50, cz: 4.6, w: 14, d: 1.4, h: 0.8 },
   { id: "pergolaPostA", cx: 41, cz: 7.2, w: 0.3, d: 0.3, h: 3.6 },
   { id: "pergolaPostB", cx: 46.5, cz: 7.2, w: 0.3, d: 0.3, h: 3.6 },
@@ -66,7 +70,7 @@ export const FURNITURE: FurnitureBox[] = [
   { id: "pergolaPostD", cx: 57.5, cz: 7.2, w: 0.3, d: 0.3, h: 3.6 },
   { id: "pergolaPostE", cx: 62.5, cz: 7.2, w: 0.3, d: 0.3, h: 3.6 },
   { id: "saunaCabin", cx: 78, cz: -5.3, w: 9, d: 4.6, h: 2.9 },
-  { id: "plunge", cx: 78, cz: 5.2, w: 6, d: 3, h: 0.5 },
+  { id: "plunge", cx: PLUNGE.cx, cz: PLUNGE.cz, w: PLUNGE.w, d: PLUNGE.d, h: 0.5 },
   { id: "island", cx: 97, cz: -4.2, w: 4.6, d: 1.4, h: 0.95 },
   { id: "dining", cx: 103.5, cz: -3.6, w: 3.2, d: 1.2, h: 0.76 },
   { id: "aptSofa", cx: 99, cz: 4.4, w: 4.2, d: 1.1, h: 0.8 },
@@ -168,7 +172,7 @@ export const LIGHT_PROFILES: LightProfile[] = [
   },
   {
     p: 0.14,
-    bg: 0xc9d6e0,
+    bg: 0xe8e6e1,
     hemi: 0.85,
     sun: 3.4,
     sunColor: 0xfff0dc,
@@ -240,7 +244,7 @@ export const LIGHT_PROFILES: LightProfile[] = [
   },
   {
     p: 0.97,
-    bg: 0xe4b88c,
+    bg: 0xf2c894,
     hemi: 0.55,
     sun: 3.6,
     sunColor: 0xffb468,
@@ -252,7 +256,7 @@ export const LIGHT_PROFILES: LightProfile[] = [
   },
   {
     p: 1,
-    bg: 0xe4b88c,
+    bg: 0xf2c894,
     hemi: 0.55,
     sun: 3.6,
     sunColor: 0xffb468,
@@ -325,7 +329,7 @@ export const WAYPOINTS: Waypoint[] = [
   { p: 0.33, pos: [6.5, EYE, 0.4], look: [14, EYE, 0] },
   { p: 0.36, pos: [12, EYE, 0], look: [20, EYE, 0] },
   { p: 0.39, pos: [16.5, EYE, 0.2], look: [24, 1.5, -3] },
-  { p: 0.42, pos: [17.4, EYE, 1.0], look: [22.5, 1.3, -6.2] },
+  { p: 0.42, pos: [16.6, 1.65, 1.3], look: [24.5, 1.1, -3.6] },
   { p: 0.46, pos: [29.2, EYE, 0.2], look: [37, EYE, 0] },
   { p: 0.5, pos: [34, EYE, 0], look: [42, 1.6, -1] },
   { p: 0.56, pos: [44.5, 1.75, 2.4], look: [58, 0.6, -3.5] },
@@ -333,16 +337,28 @@ export const WAYPOINTS: Waypoint[] = [
   { p: 0.63, pos: [62.5, EYE, 0.3], look: [72, EYE, 0] },
   { p: 0.66, pos: [68, EYE, 0], look: [76, 1.6, -2] },
   { p: 0.685, pos: [71.4, EYE, 0.8], look: [77, 1.4, -3] },
-  { p: 0.7, pos: [73.6, EYE, 3.4], look: [79, 1.2, -4.8] },
-  { p: 0.76, pos: [83.5, EYE, 0.3], look: [92, EYE, 0] },
-  { p: 0.79, pos: [88, EYE, 0], look: [96, EYE, 0] },
-  { p: 0.84, pos: [94.6, EYE, 0.8], look: [104, 1.3, -2.6] },
+  { p: 0.7, pos: [73.4, 1.62, 2.7], look: [82.5, 0.95, -3.4] },
+  { p: 0.73, pos: [79, EYE, 3.3], look: [86, EYE, 0.6] },
+  { p: 0.76, pos: [83.5, EYE, 1.7], look: [92, EYE, 0] },
+  { p: 0.79, pos: [85.8, EYE, 0.2], look: [96, EYE, 0] },
+  { p: 0.84, pos: [89.5, 1.65, 0], look: [100, 1.0, 0.3] },
   { p: 0.9, pos: [106, EYE, 0.2], look: [116, 1.6, 0] },
   { p: 0.93, pos: [114, 1.9, 0], look: [122, 2, 0] },
   { p: 0.95, pos: [121, 2.8, 4], look: [106, 2, 6] },
-  { p: 0.97, pos: [98, 11, 54], look: [62, 3, 2] },
-  { p: 1, pos: [96, 11.5, 56], look: [60, 3, 2] },
+  { p: 0.97, pos: [68, 15, 122], look: [54, 5.5, 0] },
+  { p: 1, pos: [66, 13.5, 118], look: [54, 5.5, 0] },
 ];
+
+/** Extra field of view (a multiplier on the base fov) for the stops that must take in a whole room or the whole site. */
+export function fovScaleAt(p: number): number {
+  return (
+    1 +
+    0.34 * smooth(0.37, 0.41, p) * (1 - smooth(0.43, 0.47, p)) +
+    0.28 * smooth(0.665, 0.695, p) * (1 - smooth(0.71, 0.745, p)) +
+    0.4 * smooth(0.8, 0.835, p) * (1 - smooth(0.85, 0.89, p)) +
+    0.18 * smooth(0.95, 0.97, p)
+  );
+}
 
 export type CameraRig = {
   camera: THREE.CatmullRomCurve3;

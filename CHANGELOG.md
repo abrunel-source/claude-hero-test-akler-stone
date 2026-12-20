@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1
+
+- Glazing is now ultra-clear non-transmissive glass (opacity 0.14 to 0.16), so the sauna cabin reads without milkiness.
+- Gradient sky dome shader: soft blue-grey daylight, warming into a golden-hour finale; fog follows the horizon colour.
+- Ground rebuilt as a dark-stone plinth with a travertine terrace, a reflective water court, board-formed concrete
+  perimeter walls and sage lawn beds. Trees are tapered trunks with instanced leaf blades; planters use instanced grasses.
+- Travertine is twice as fine and paler; lounge gains brass ring pendants over the seating, bronze frames and skirting.
+- Reframed gym, sauna, residence and finale cameras (with a per-stop field of view boost); gym equipment and the cold
+  plunge were re-laid out so each stop reads in one frame.
+- Blueprint plan lines are now unclipped drafting bands with corner ticks and a dimension string.
+- Story bubble is pinned to the lower left on desktop.
+
 ## 0.4.0
 
 - Rebuilt as The Akler Residence: a pinned 1000vh walkthrough with eight stops (Plan, Exterior, Lounge, Gym, Pool,
