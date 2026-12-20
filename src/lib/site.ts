@@ -4,6 +4,6 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://claude-her
   "",
 );
 
-export const SITE_TITLE = "Akler & Stone | Shaping Spaces That Endure";
+export const SITE_TITLE = "The Akler Residence | Akler & Stone";
 export const SITE_DESCRIPTION =
-  "Akler & Stone is an independent architecture studio in Cape Town and Aarau. Explore an interactive isometric wireframe city and featured projects.";
+  "Walk through The Akler Residence by Akler & Stone: a scroll-driven 3D tour from blueprint to a finished luxury apartment complex with lounge, gym, heated lap pool, Nordic sauna and a show apartment.";

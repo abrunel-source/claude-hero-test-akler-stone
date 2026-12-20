@@ -1,80 +1,85 @@
-# Akler & Stone hero
+# The Akler Residence by Akler & Stone
 
-A single-page architecture studio site. A pinned 350vh scroll hero loads a real 3D building model that grows upward
-through a Three.js clipping plane while the camera zooms in, travels around and pulls back out along a
-`CatmullRomCurve3` spline, then unpins into a charcoal Selected Works showcase. It also has a menu drawer, a featured
-project carousel and a project inquiry preview form.
+A single-page, scroll-driven 3D walkthrough. A pinned 1000vh stage turns a blueprint plan into a finished, sunlit
+residence, then travels down oak-slatted galleries through five furnished spaces (lounge, gym, heated lap pool, Nordic
+sauna, show apartment) and out to a golden-hour exterior with unit cards and a `Book a Private Viewing` modal.
 
 ## Stack
 
-- Next.js (App Router), React, TypeScript (strict)
-- Tailwind CSS 4
-- Three.js with `GLTFLoader` and `MeshoptDecoder`, 100% self-hosted
-- ESLint and Prettier, Playwright for browser tests
+- Next.js (App Router), React, TypeScript (strict), Tailwind CSS 4
+- Three.js: `MeshStandardMaterial` and `MeshPhysicalMaterial` PBR, `ACESFilmicToneMapping`, a `PMREMGenerator`
+  environment from `RoomEnvironment`, soft PCF shadows, 100% self-hosted
+- ESLint, Prettier, Playwright for browser tests
 
-## 3D model attribution
+## Finish
 
-- Asset: `public/models/architectural-building.glb` (2.72 MB, served at `/models/architectural-building.glb`)
-- Source: `ThatOpen/engine_components`, `resources/ifc/school_str.ifc` (https://github.com/ThatOpen/engine_components)
-- License: MIT License (see `LICENSE`)
-- Processing: converted from IFC to glTF binary with `web-ifc` and optimised with `@gltf-transform` (`weld`,
-  `quantize`, `EXT_meshopt_compression`).
+- Six real CC0 Poly Haven PBR sets (albedo, roughness and normal, 18 lossless 512x512 WebP maps) in
+  `public/textures`, loaded with `THREE.TextureLoader`, `RepeatWrapping`, anisotropy up to 8, sRGB albedo and linear
+  roughness and normal maps. UVs are authored in metres so tiling stays physical.
+- Procedural linen and rubber bump maps, a ripple normal map for the pool, dark anodized bronze (`#242220`, metalness
+  0.85, roughness 0.32) for mullions and fixtures, physical glass (`transmission` 0.78, `ior` 1.5).
+- Contact-shadow quads ground the furniture; warm 2700K light follows the camera through each room.
+
+## Texture attribution (all CC0 1.0, Poly Haven, https://polyhaven.com)
+
+| Files in `public/textures` | Poly Haven asset    | Used for                                      |
+| -------------------------- | ------------------- | --------------------------------------------- |
+| `travertine_*`             | `marble_01`         | lobby, reception, pool deck, kitchen island   |
+| `concrete_*`               | `concrete_floor_01` | slabs, columns, roofs                         |
+| `oak_*`                    | `oak_veneer_01`     | gallery slats, soffits, dining table, floors  |
+| `cedar_*`                  | `fine_grained_wood` | sauna walls, ceiling and benches              |
+| `plaster_*`                | `plastered_wall_04` | facade and interior walls                     |
+| `stone_deck_*`             | `stone_tiles_02`    | terrace decking, basalt surrounds, pool basin |
 
 ## Architecture
 
-- `src/app`: layout, page, `robots.ts`, `sitemap.ts`, icon
-- `src/components`: `Hero` (page shell, pinned stage and panels), `BuildingScene` (renderer, scroll and callouts),
-  `SelectedWorks` (charcoal showcase and footer), `Modal` (dialog and drawer), `ProjectArt`
-- `src/lib`: `building` (stage maths, camera splines, callouts, grid), `projects` (content), `site` (metadata strings)
-- `tests/verify.cjs`: behavioural end-to-end test
+- `src/lib/residence.ts`: the one coordinate map (rooms, galleries, portals, furniture footprints), the eight stops,
+  story copy, light profiles per stop and the `CatmullRomCurve3` camera and look-at splines.
+- `src/lib/materials.ts`: texture loading and every material. `src/lib/build-residence.ts`: all geometry.
+- `src/components/BuildingScene.tsx`: renderer, scroll damping, clip-plane growth, lighting and overlay projection.
+- `src/components/Hero.tsx`: page shell, top bar, story bubbles, chapter rail, unit cards, menu and viewing modal.
+- `tests/verify.cjs`: behavioural end-to-end test. `tests/clip-check.mjs`: samples the camera spline against every wall
+  and furniture block from `residence.ts` and fails on any hit.
 
 ### Scroll and rendering
 
-Native page scroll drives progress 0 to 1 across the 350vh wrapper (no scroll-jacking, `touch-action: pan-y`). The
-stage exposes `data-scroll-stage` (`stage-1` to `stage-4`), `data-scroll-progress` and `data-model-loaded`. Reduced
-motion removes damping and pointer parallax. The CSP allows `'wasm-unsafe-eval'` for the Meshopt decoder only.
+Native scroll drives progress 0 to 1 across the 1000vh wrapper (`touch-action: pan-y`, immediate settle under
+`prefers-reduced-motion`). The stage exposes `data-active-stop` (`blueprint`, `exterior`, `lounge`, `gym`, `pool`,
+`sauna`, `apartment`, `enquire`), `data-scroll-progress` and `data-textures-loaded="true"` once all 18 maps are loaded.
+Stops sit at 0.00, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84 and 0.97.
 
 ### Failure handling
 
-If WebGL cannot start the stage carries `data-webgl-fallback-reason`; if the model cannot load it carries
-`data-model-error`. Each failure is warned once with `console.warn` and never swallowed silently.
+If WebGL cannot start the stage carries `data-webgl-fallback-reason`; if a texture cannot load it carries
+`data-texture-error`. Each failure is warned once with `console.warn` and never swallowed silently.
 
-### Inquiry form
+### Viewing form
 
-The Start Project form is an interactive preview. It validates name and email with inline `role="alert"` messages and
-confirms on screen. It does not send or store anything.
+The `Book a Private Viewing` form is an interactive preview. It validates name and email with `role="alert"` messages,
+pre-selects the unit and confirms on screen. It does not send or store anything.
 
 ## Commands
 
 ```bash
 npm install
-npm run dev          # development server
-npm run build        # production build
-npm run start        # serve the production build
-npm run lint         # ESLint, zero warnings expected
-npm run typecheck    # tsc --noEmit
-npm run format       # write Prettier formatting
-npm run format:check # verify formatting
-npm run test:e2e -- http://127.0.0.1:3000   # browser tests against a running `npm run start`
+npm run dev
+npm run build
+npm run start
+npm run lint
+npm run typecheck
+npm run format:check
+node tests/clip-check.mjs
+npm run test:e2e -- http://127.0.0.1:3000 ./out   # against a running `npm run start`
 ```
 
 Set `NEXT_PUBLIC_SITE_URL` to the canonical origin for correct canonical, Open Graph, sitemap and robots URLs.
 
 ## Security headers
 
-`next.config.ts` applies these to every route: Content-Security-Policy, Strict-Transport-Security,
-X-Content-Type-Options, Referrer-Policy, X-Frame-Options and Permissions-Policy. `poweredByHeader` is disabled.
-ESLint bans server, Node and schema libraries from `src/components` and `src/lib` so they cannot leak into the client
-bundle.
-
-## Testing
-
-`node tests/verify.cjs <url> <outDir> [mode]` drives a real browser against the production server. It checks HTTP 200
-for the page, the model, `robots.txt` and `sitemap.xml`, all six security headers, waits for the model, scrolls to 0%,
-35%, 70% and 100% (screenshots at 1376x1032 plus 390x844 at 70%), asserts more than 3% pixel change between stages,
-zero console and page errors, no horizontal overflow, three visible callout pins, the charcoal Selected Works
-section, and all interactive controls. Environment overrides: `PLAYWRIGHT_MODULE` and `CHROME_PATH`.
+`next.config.ts` applies Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options, Referrer-Policy,
+X-Frame-Options and Permissions-Policy to every route; `poweredByHeader` is disabled. ESLint bans server, Node and
+schema libraries from `src/components` and `src/lib`.
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. Texture maps are CC0 (Poly Haven).

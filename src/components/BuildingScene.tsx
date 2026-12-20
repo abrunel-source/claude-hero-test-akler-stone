@@ -2,38 +2,38 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { buildResidence } from "@/lib/build-residence";
+import { TEXTURE_TOTAL, createMaterials } from "@/lib/materials";
 import {
-  CALLOUTS,
-  CAMERA_PATH,
-  LOOK_PATH,
-  MODEL_URL,
-  SPAN,
-  STAGE_LABELS,
+  BUILDING_TOP,
+  STOPS,
+  STORIES,
+  buildRig,
   clamp01,
-  clipFraction,
-  fillOpacity,
-  gridSegments,
+  lightAt,
   smooth,
-  stageFor,
-} from "@/lib/building";
+  stopFor,
+  type StopId,
+} from "@/lib/residence";
 
 type Props = {
   wrapRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLElement | null>;
 };
 
-function lines(points: number[], color: number, opacity: number) {
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
-}
-
-/** Records a concrete failure on the stage and warns exactly once. */
-function reportFailure(stage: HTMLElement, attr: "data-webgl-fallback-reason" | "data-model-error", reason: string) {
+/** Records a concrete failure on the stage and warns exactly once per reason. */
+function reportFailure(stage: HTMLElement, attr: "data-webgl-fallback-reason" | "data-texture-error", reason: string) {
+  if (stage.getAttribute(attr)) return;
   stage.setAttribute(attr, reason);
   console.warn(`[BuildingScene] ${reason}`);
+}
+
+function lineSet(points: number[], color: number, opacity: number, clip: THREE.Plane) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, clippingPlanes: [clip] });
+  return new THREE.LineSegments(geo, mat);
 }
 
 function start(host: HTMLElement, stage: HTMLElement, wrap: HTMLElement): () => void {
@@ -43,7 +43,7 @@ function start(host: HTMLElement, stage: HTMLElement, wrap: HTMLElement): () => 
   canvas.className = "absolute inset-0 h-full w-full";
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   } catch (err) {
     reportFailure(
       stage,
@@ -53,239 +53,283 @@ function start(host: HTMLElement, stage: HTMLElement, wrap: HTMLElement): () => 
     return () => undefined;
   }
   host.appendChild(canvas);
-  renderer.localClippingEnabled = true;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor(0x000000, 0);
+  renderer.localClippingEnabled = true;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
-  const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1);
+  const background = new THREE.Color(0xf5f6f7);
+  scene.background = background;
+  scene.fog = new THREE.Fog(background, 1e5, 2e5);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new RoomEnvironment();
+  const envTarget = pmrem.fromScene(envScene, 0.04);
+  scene.environment = envTarget.texture;
+  envScene.dispose();
+  pmrem.dispose();
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc9d0d9, 1.25));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.7);
-  sun.position.set(9, 15, 11);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
+  const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const rig = buildRig();
+
+  const hemi = new THREE.HemisphereLight(0xfff4e6, 0x8d8372, 1);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -14;
-  sun.shadow.camera.right = 14;
-  sun.shadow.camera.top = 14;
-  sun.shadow.camera.bottom = -14;
-  sun.shadow.camera.far = 50;
   sun.shadow.bias = -0.0004;
-  scene.add(sun);
-  const warm = new THREE.PointLight(0xffc98a, 0, 20, 1.4);
-  warm.position.set(0, 2.1, 0);
-  scene.add(warm);
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
+  scene.add(sun, sun.target);
+  const warmA = new THREE.PointLight(0xffd6a3, 0, 22, 2);
+  const warmB = new THREE.PointLight(0xffd6a3, 0, 22, 2);
+  const cabin = new THREE.PointLight(0xffa860, 0, 8, 2);
+  cabin.position.set(78, 1.5, -5.3);
+  scene.add(warmA, warmB, cabin);
 
-  // Blueprint site grid, ground shadow receiver and the glowing section cut.
-  const grid = gridSegments(17);
-  const siteGroup = new THREE.Group();
-  siteGroup.add(lines(grid.minor, 0x9aa3ae, 0.32));
-  siteGroup.add(lines(grid.major, 0x5b6470, 0.55));
-  siteGroup.add(lines(grid.axes, 0x1a1d24, 0.85));
-  siteGroup.add(lines(grid.ticks, 0x1a1d24, 0.7));
-  scene.add(siteGroup);
-  const shadowMat = new THREE.ShadowMaterial({ color: 0x1a1d24, opacity: 0, transparent: true });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), shadowMat);
+  let textureOk = 0;
+  const hooks = {
+    onLoaded: (n: number) => {
+      textureOk = n;
+      dirty = true;
+      if (n === TEXTURE_TOTAL) stage.dataset.texturesLoaded = "true";
+    },
+    onError: (url: string) => reportFailure(stage, "data-texture-error", `Texture failed to load: ${url}`),
+  };
+  let dirty = true;
+  const mats = createMaterials(renderer, hooks);
+  const residence = buildResidence(mats.m);
+  scene.add(residence.root);
+
+  // Ground: a large honed stone plane whose UVs are in metres so the PBR tiling stays physical.
+  const groundGeo = new THREE.PlaneGeometry(900, 900);
+  const guv = groundGeo.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < guv.count; i++) guv.setXY(i, guv.getX(i) * 900, guv.getY(i) * 900);
+  const ground = new THREE.Mesh(groundGeo, mats.m.ground);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.003;
+  ground.position.y = -0.32;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const cutGroup = new THREE.Group();
-  const cutW = SPAN + 0.6;
-  const cutD = (SPAN * 55.81) / 73.34 + 0.6;
-  const cutFill = new THREE.Mesh(
-    new THREE.PlaneGeometry(cutW, cutD),
-    new THREE.MeshBasicMaterial({
-      color: 0xe0a458,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  cutFill.rotation.x = -Math.PI / 2;
-  const outline = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-cutW / 2, 0, -cutD / 2),
-      new THREE.Vector3(cutW / 2, 0, -cutD / 2),
-      new THREE.Vector3(cutW / 2, 0, cutD / 2),
-      new THREE.Vector3(-cutW / 2, 0, cutD / 2),
-    ]),
-    new THREE.LineBasicMaterial({ color: 0xc9822b, transparent: true, opacity: 0 }),
-  );
-  cutGroup.add(cutFill, outline);
-  scene.add(cutGroup);
-
-  const fillMat = new THREE.MeshStandardMaterial({
-    color: 0xe8ebef,
-    roughness: 0.78,
-    metalness: 0.04,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
-    transparent: true,
-    opacity: 0.12,
-    side: THREE.DoubleSide,
-    clippingPlanes: [clipPlane],
-    clipShadows: true,
-  });
+  // Blueprint: site grid, floorplan outlines and EdgesGeometry drafting lines on every shell mesh.
+  const grid: number[] = [];
+  const major: number[] = [];
+  for (let x = -70; x <= 190; x += 5) (x % 25 === 0 ? major : grid).push(x, 0.01, -70, x, 0.01, 80);
+  for (let z = -70; z <= 80; z += 5) (z % 25 === 0 ? major : grid).push(-70, 0.01, z, 190, 0.01, z);
+  const planLines = new THREE.Group();
+  planLines.add(lineSet(grid, 0x9aa3ae, 0.35, clipPlane), lineSet(major, 0x5b6470, 0.6, clipPlane));
+  const outline: number[] = [];
+  for (const [x0, x1, z0, z1] of residence.outlines) {
+    outline.push(
+      x0,
+      0.03,
+      z0,
+      x1,
+      0.03,
+      z0,
+      x1,
+      0.03,
+      z0,
+      x1,
+      0.03,
+      z1,
+      x1,
+      0.03,
+      z1,
+      x0,
+      0.03,
+      z1,
+      x0,
+      0.03,
+      z1,
+      x0,
+      0.03,
+      z0,
+    );
+  }
+  const plan = lineSet(outline, 0x1a1d24, 0.9, clipPlane);
+  scene.add(planLines, plan);
   const edgeMat = new THREE.LineBasicMaterial({
     color: 0x1a1d24,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.8,
     clippingPlanes: [clipPlane],
   });
+  const edgeGeos: THREE.BufferGeometry[] = [];
+  for (const mesh of residence.shell) {
+    const eg = new THREE.EdgesGeometry(mesh.geometry, 25);
+    edgeGeos.push(eg);
+    mesh.add(new THREE.LineSegments(eg, edgeMat));
+  }
 
-  let buildingHeight = 4.6;
-  let disposed = false;
-  let timer = 0;
-  const modelGeometries: THREE.BufferGeometry[] = [];
-
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.load(
-    MODEL_URL,
-    (gltf) => {
-      if (disposed) return;
-      const model = gltf.scene;
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const s = SPAN / size.x;
-      const root = new THREE.Group();
-      root.add(model);
-      root.scale.setScalar(s);
-      root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-      buildingHeight = size.y * s;
-
-      const meshes: THREE.Mesh[] = [];
-      model.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) meshes.push(obj);
-      });
-      for (const mesh of meshes) {
-        mesh.material = fillMat;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        if (!mesh.geometry.getAttribute("normal")) mesh.geometry.computeVertexNormals();
-        modelGeometries.push(mesh.geometry);
-      }
-      scene.add(root);
-      dirty = true;
-
-      // Edge extraction is heavy on 237k triangles: yield once so the first frame paints first.
-      timer = window.setTimeout(() => {
-        if (disposed) return;
-        for (const mesh of meshes) {
-          const edges = new THREE.EdgesGeometry(mesh.geometry, 20);
-          modelGeometries.push(edges);
-          mesh.add(new THREE.LineSegments(edges, edgeMat));
-        }
-        stage.dataset.modelLoaded = "true";
-        dirty = true;
-      }, 60);
-    },
-    undefined,
-    (err) => {
-      if (disposed) return;
-      reportFailure(
-        stage,
-        "data-model-error",
-        `Building model failed to load: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    },
+  // Finished surfaces fade in as the clip plane finishes its sweep; glass and shadow quads are left alone.
+  const fadable = [...mats.all, ground.material as THREE.Material].filter(
+    (mat, i, arr) =>
+      arr.indexOf(mat) === i && !mat.transparent && !((mat as THREE.MeshPhysicalMaterial).transmission > 0),
   );
+  const transparentFlags = new Map<THREE.Material, boolean>();
+  for (const mat of [...mats.all, ground.material as THREE.Material]) mat.clippingPlanes = [clipPlane];
+  mats.m.contact.clippingPlanes = [clipPlane];
 
   let w = 1;
   let h = 1;
-  let dirty = true;
-  const pins = Array.from(stage.querySelectorAll<HTMLElement>("[data-callout-pin]"));
-  const pinSize = pins.map(() => ({ w: 150, h: 28 }));
-  const labelEl = stage.querySelector<HTMLElement>("[data-stage-label]");
-  const railEl = stage.querySelector<HTMLElement>("[data-stage-rail]");
-
   const resize = () => {
     w = Math.max(1, host.clientWidth);
     h = Math.max(1, host.clientHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const capped = Math.min(dpr, Math.sqrt(4_200_000 / (w * h)));
-    renderer.setPixelRatio(Math.max(1, capped));
+    renderer.setPixelRatio(Math.max(1, Math.min(dpr, Math.sqrt(3_600_000 / (w * h)))));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    camera.fov = camera.aspect < 0.8 ? 68 : camera.aspect < 1.2 ? 52 : 40;
     camera.updateProjectionMatrix();
-    pins.forEach((pin, i) => {
-      pinSize[i] = { w: pin.offsetWidth, h: pin.offsetHeight };
-    });
     dirty = true;
   };
   resize();
   const ro = new ResizeObserver(resize);
   ro.observe(host);
 
-  const target = { x: 0, y: 0 };
-  const cur = { x: 0, y: 0 };
-  const onMove = (e: PointerEvent) => {
-    if (e.pointerType === "touch") return;
-    target.x = (e.clientX / window.innerWidth - 0.5) * 2;
-    target.y = (e.clientY / window.innerHeight - 0.5) * 2;
-  };
-  if (!reduced) window.addEventListener("pointermove", onMove, { passive: true });
+  const bubbles = (Object.keys(STORIES) as StopId[]).map((id) => ({
+    id,
+    card: stage.querySelector<HTMLElement>(`[data-story-bubble="${id}"]`),
+    dot: stage.querySelector<HTMLElement>(`[data-story-dot="${id}"]`),
+    stop: STOPS.find((s) => s.id === id)?.p ?? 0,
+    anchor: new THREE.Vector3(...(STORIES[id]?.anchor ?? [0, 0, 0])),
+  }));
+  const railButtons = Array.from(stage.querySelectorAll<HTMLElement>("[data-chapter-rail] [data-stop]"));
+  const railEl = stage.querySelector<HTMLElement>("[data-chapter-rail]");
+  const unitsEl = stage.querySelector<HTMLElement>("[data-units]");
 
   const rawProgress = () => {
     const rect = wrap.getBoundingClientRect();
-    const range = Math.max(1, rect.height - stage.offsetHeight);
-    return clamp01(-rect.top / range);
+    return clamp01(-rect.top / Math.max(1, rect.height - stage.offsetHeight));
   };
 
-  const lookAt = new THREE.Vector3();
   const pos = new THREE.Vector3();
-  const point = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  const pt = new THREE.Vector3();
+  const sunTarget = new THREE.Vector3();
   let sp = rawProgress();
   let lastKey = "";
-  let lastStage = 0;
+  let lastStop = "";
   let lastReadout = "";
+  let lastWater = 0;
   let last = performance.now();
   let raf = 0;
+  let rendered = false;
 
-  const update = (p: number) => {
-    const clipY = buildingHeight * clipFraction(p);
-    clipPlane.constant = clipY;
-    const opacity = fillOpacity(p);
-    fillMat.opacity = opacity;
-    warm.intensity = 14 * smooth(0.6, 0.8, p);
-    shadowMat.opacity = 0.3 * smooth(0.6, 0.8, p);
-    const cutOpacity = 1 - smooth(0.58, 0.68, p);
-    cutGroup.position.y = Math.min(clipY, buildingHeight * 1.01) + 0.004;
-    cutGroup.visible = cutOpacity > 0.001;
-    cutFill.material.opacity = 0.1 * cutOpacity;
-    outline.material.opacity = 0.9 * cutOpacity;
+  const render = (p: number) => {
+    const L = lightAt(p);
+    background.copy(L.bg);
+    const fog = scene.fog as THREE.Fog;
+    fog.color.copy(L.bg);
+    fog.near = L.fog > 0.02 ? 70 / L.fog : 1e5;
+    fog.far = L.fog > 0.02 ? 420 / L.fog : 2e5;
+    hemi.intensity = L.hemi;
+    scene.environmentIntensity = L.env;
+    renderer.toneMappingExposure = L.exposure;
 
-    CAMERA_PATH.getPoint(p, pos);
-    LOOK_PATH.getPoint(p, lookAt);
-    // Portrait screens pull the camera back so the full 18 unit span stays inside the frame.
-    const widen = camera.aspect < 1.2 ? 1 + (1.2 / camera.aspect - 1) * 0.5 : 1;
-    pos.sub(lookAt).multiplyScalar(widen).add(lookAt);
-    pos.x += cur.x * 0.55;
-    pos.y -= cur.y * 0.18;
+    // clip plane sweep 0 -> 0.10, finished surfaces crossfade 0.07 -> 0.135
+    const grow = smooth(0, 0.1, p);
+    clipPlane.constant = p >= 0.1 ? 1000 : BUILDING_TOP * 1.02 * grow;
+    const fade = smooth(0.07, 0.135, p);
+    for (const mat of fadable) {
+      const wantTransparent = fade < 0.999;
+      if (transparentFlags.get(mat) !== wantTransparent) {
+        transparentFlags.set(mat, wantTransparent);
+        mat.transparent = wantTransparent;
+        mat.needsUpdate = true;
+      }
+      mat.opacity = Math.max(0.001, fade);
+    }
+    ground.visible = fade > 0.01;
+    const wire = 1 - smooth(0.1, 0.15, p);
+    edgeMat.opacity = 0.8 * wire;
+    planLines.visible = wire > 0.01;
+    (planLines.children as THREE.LineSegments[]).forEach(
+      (l, i) => ((l.material as THREE.LineBasicMaterial).opacity = (i ? 0.6 : 0.35) * wire),
+    );
+    (plan.material as THREE.LineBasicMaterial).opacity = 0.9 * (1 - smooth(0.12, 0.16, p));
+
+    rig.at(p, pos, look);
+    const widen =
+      camera.aspect < 1
+        ? Math.max(1 - smooth(0.2, 0.26, p), smooth(0.93, 0.96, p)) * (1 / camera.aspect - 1) * 0.28
+        : 0;
+    if (widen > 0)
+      pos
+        .sub(look)
+        .multiplyScalar(1 + widen)
+        .add(look);
     camera.position.copy(pos);
-    camera.lookAt(lookAt);
+    camera.lookAt(look);
     camera.updateMatrixWorld();
 
-    const pinOpacity = smooth(0.58, 0.68, p) * (1 - smooth(0.92, 0.98, p));
-    pins.forEach((pin, i) => {
-      const [ax, ay, az] = CALLOUTS[i].anchor;
-      point.set(ax, ay, az).project(camera);
-      const behind = point.z > 1;
-      const px = (point.x * 0.5 + 0.5) * w;
-      const py = (-point.y * 0.5 + 0.5) * h;
-      const x = Math.min(w - pinSize[i].w - 28, Math.max(12, px));
-      const y = Math.min(h * 0.58, Math.max(h * 0.16, py));
-      pin.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      pin.style.opacity = behind ? "0" : pinOpacity.toFixed(3);
-    });
+    const outdoor = p < 0.23 || p > 0.93;
+    sunTarget.copy(outdoor ? pt.set(40, 0, 0) : look);
+    const span = outdoor ? 88 : 26;
+    sun.target.position.copy(sunTarget);
+    sun.position.copy(sunTarget).addScaledVector(L.sunDir, 90);
+    sun.color.copy(L.sunColor);
+    sun.intensity = L.sun * (p < 0.1 ? 0.8 : 1);
+    const cam = sun.shadow.camera;
+    if (cam.right !== span) {
+      cam.left = -span;
+      cam.right = span;
+      cam.top = span;
+      cam.bottom = -span;
+      cam.far = 220;
+      cam.updateProjectionMatrix();
+    }
+    sun.target.updateMatrixWorld();
+
+    // warm 2700K architectural light follows the camera through the rooms
+    const wy = Math.min(3.1, 2.8 + Math.max(0, pos.y - 1.7));
+    warmA.position.set(pos.x + 0.5, wy, THREE.MathUtils.clamp(pos.z, -3, 3) * 0.4);
+    warmB.position.set(pos.x + 6, wy, THREE.MathUtils.clamp(look.z, -5, 3) * 0.5);
+    warmA.intensity = L.warm;
+    warmB.intensity = L.warm * 0.8;
+    cabin.intensity = 9 * smooth(0.6, 0.68, p) * (1 - smooth(0.76, 0.8, p));
+
+    renderer.render(scene, camera);
+    rendered = true;
+    stage.dataset.sceneReady = "true";
+  };
+
+  const overlays = (p: number) => {
+    stage.style.setProperty("--headline-o", (1 - smooth(0.02, 0.07, p)).toFixed(3));
+    stage.style.setProperty("--rail", `${(p * 100).toFixed(1)}%`);
+    const vw = w;
+    const vh = h;
+    for (const b of bubbles) {
+      if (!b.card || !b.dot) continue;
+      const o = smooth(b.stop - 0.07, b.stop - 0.03, p) * (1 - smooth(b.stop + 0.035, b.stop + 0.075, p));
+      pt.copy(b.anchor).project(camera);
+      const behind = pt.z > 1;
+      const px = Math.min(vw - 28, Math.max(28, (pt.x * 0.5 + 0.5) * vw));
+      const py = Math.min(vh * 0.62, Math.max(vh * 0.2, (-pt.y * 0.5 + 0.5) * vh));
+      const vis = behind ? 0 : o;
+      b.dot.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+      b.dot.style.opacity = vis.toFixed(3);
+      b.card.style.opacity = vis.toFixed(3);
+      b.card.style.visibility = vis < 0.02 ? "hidden" : "visible";
+      if (vw >= 640) {
+        const cw = b.card.offsetWidth || 300;
+        const ch = b.card.offsetHeight || 170;
+        const cx = Math.min(vw - cw - 20, Math.max(20, px + 30 > vw - cw - 20 ? px - cw - 30 : px + 30));
+        const cy = Math.min(vh - ch - 90, Math.max(86, py - ch / 2));
+        b.card.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+      } else {
+        b.card.style.transform = "none";
+      }
+    }
+    if (unitsEl) {
+      const u = smooth(0.91, 0.955, p);
+      unitsEl.style.opacity = u.toFixed(3);
+      unitsEl.style.visibility = u < 0.02 ? "hidden" : "visible";
+    }
   };
 
   const frame = (now: number) => {
@@ -293,44 +337,53 @@ function start(host: HTMLElement, stage: HTMLElement, wrap: HTMLElement): () => 
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
     const raw = rawProgress();
-    sp = reduced ? raw : sp + (raw - sp) * (1 - Math.exp(-dt * 5.5));
-    if (Math.abs(raw - sp) < 0.0005) sp = raw;
-    cur.x += (target.x - cur.x) * Math.min(1, dt * 3);
-    cur.y += (target.y - cur.y) * Math.min(1, dt * 3);
+    sp = reduced ? raw : sp + (raw - sp) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(raw - sp) < 0.0004) sp = raw;
 
-    const id = stageFor(sp);
+    const id = stopFor(sp);
     const readout = sp.toFixed(2);
     if (readout !== lastReadout) {
       lastReadout = readout;
       stage.dataset.scrollProgress = readout;
+    }
+    if (id !== lastStop) {
+      lastStop = id;
+      stage.dataset.activeStop = id;
+      railButtons.forEach((btn) => {
+        if (btn.dataset.stop === id) btn.setAttribute("aria-current", "true");
+        else btn.removeAttribute("aria-current");
+      });
       railEl?.style.setProperty("--rail", `${(sp * 100).toFixed(1)}%`);
     }
-    if (id !== lastStage) {
-      lastStage = id;
-      stage.dataset.scrollStage = `stage-${id}`;
-      if (labelEl) labelEl.textContent = STAGE_LABELS[id];
+    const inPool = sp > 0.46 && sp < 0.68;
+    if (inPool && now - lastWater > 60 && !reduced) {
+      lastWater = now;
+      mats.ripple.offset.x = (mats.ripple.offset.x + 0.0016) % 1;
+      mats.ripple.offset.y = (mats.ripple.offset.y + 0.0008) % 1;
+      dirty = true;
     }
-    stage.style.setProperty("--headline-o", (1 - smooth(0.5, 0.62, sp)).toFixed(3));
-    stage.style.setProperty("--thesis-o", smooth(0.58, 0.68, sp).toFixed(3));
-    stage.style.setProperty("--cue-o", (1 - smooth(0.0, 0.04, sp)).toFixed(3));
-
-    const key = `${sp.toFixed(4)}|${cur.x.toFixed(3)}|${cur.y.toFixed(3)}|${w}x${h}`;
-    if (!dirty && key === lastKey) return;
+    const key = `${sp.toFixed(4)}|${w}x${h}|${textureOk}`;
+    if (!dirty && key === lastKey && rendered) return;
     lastKey = key;
     dirty = false;
-    update(sp);
-    renderer.render(scene, camera);
+    render(sp);
+    overlays(sp);
   };
   raf = requestAnimationFrame(frame);
 
   return () => {
-    disposed = true;
-    window.clearTimeout(timer);
     cancelAnimationFrame(raf);
     ro.disconnect();
-    window.removeEventListener("pointermove", onMove);
-    modelGeometries.forEach((g) => g.dispose());
-    [fillMat, edgeMat, shadowMat, cutFill.material, outline.material].forEach((m) => m.dispose());
+    edgeGeos.forEach((g) => g.dispose());
+    edgeMat.dispose();
+    [...planLines.children, plan].forEach((l) => {
+      (l as THREE.LineSegments).geometry.dispose();
+      ((l as THREE.LineSegments).material as THREE.Material).dispose();
+    });
+    groundGeo.dispose();
+    residence.dispose();
+    mats.dispose();
+    envTarget.dispose();
     renderer.dispose();
     canvas.remove();
   };

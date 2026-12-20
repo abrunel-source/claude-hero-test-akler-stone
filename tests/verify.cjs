@@ -40,43 +40,50 @@ const SECURITY_HEADERS = [
   "x-frame-options",
   "permissions-policy",
 ];
-const MIN_DIFF_PCT = 3;
+const MIN_DIFF_PCT = 5;
+
+const STOPS = [
+  ["01-blueprint", "blueprint", 0],
+  ["02-finished-exterior", "exterior", 0.14],
+  ["03-lounge", "lounge", 0.28],
+  ["04-gym", "gym", 0.42],
+  ["05-pool", "pool", 0.56],
+  ["06-sauna", "sauna", 0.7],
+  ["07-apartment", "apartment", 0.84],
+  ["08-enquire", "enquire", 0.97],
+];
 
 const fail = [];
 const check = (ok, msg) => {
   if (!ok) fail.push(msg);
 };
-
 const count = (page, id) => page.locator(`[data-testid="${id}"]`).count();
 
-/** Scrolls so the hero scroll progress equals `fraction` (1 also reveals half a viewport of the next section). */
-async function scrollToStage(page, fraction) {
-  const target = await page.evaluate((f) => {
+/** Scrolls so the hero scroll progress equals `p` and waits for damping, the active stop and a painted frame. */
+async function scrollToProgress(page, p, expectedStop) {
+  await page.evaluate((f) => {
     const wrap = document.querySelector('[data-testid="hero-scroll"]');
     const stage = document.querySelector('[data-testid="hero"]');
     const top = wrap.getBoundingClientRect().top + window.scrollY;
-    const range = wrap.offsetHeight - stage.offsetHeight;
-    const y = top + f * range + (f >= 1 ? window.innerHeight * 0.5 : 0);
-    window.scrollTo(0, y);
-    return Math.min(1, f);
-  }, fraction);
+    window.scrollTo(0, top + f * (wrap.offsetHeight - stage.offsetHeight));
+  }, p);
   await page
     .waitForFunction(
-      (t) => {
-        const p = Number(document.querySelector('[data-testid="hero"]').dataset.scrollProgress);
-        return Math.abs(p - t) <= 0.01;
+      ([t, stop]) => {
+        const s = document.querySelector('[data-testid="hero"]');
+        return Math.abs(Number(s.dataset.scrollProgress) - t) <= 0.006 && (!stop || s.dataset.activeStop === stop);
       },
-      target,
-      { timeout: 15000 },
+      [p, expectedStop],
+      { timeout: 20000 },
     )
     .catch(() => undefined);
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1600);
 }
 
 async function stageInfo(page) {
   return page.evaluate(() => {
     const s = document.querySelector('[data-testid="hero"]');
-    return { stage: s.dataset.scrollStage, progress: s.dataset.scrollProgress };
+    return { stop: s.dataset.activeStop, progress: s.dataset.scrollProgress };
   });
 }
 
@@ -117,29 +124,29 @@ async function pixelDiff(browser, fileA, fileB) {
   return pct;
 }
 
-async function pinsInViewport(page, vp) {
+/** Visible, in-viewport state of the story bubble for a stop. */
+async function bubbleState(page, id, vp) {
   return page.evaluate(
-    ({ w, h }) => {
-      const pins = Array.from(document.querySelectorAll("[data-callout-pin]"));
-      return pins.map((p) => {
-        const r = p.getBoundingClientRect();
-        return {
-          id: p.dataset.calloutPin,
-          text: p.textContent.trim(),
-          opacity: Number(getComputedStyle(p).opacity),
-          inside: r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h && r.width > 0,
-        };
-      });
+    ({ id, w, h }) => {
+      const el = document.querySelector(`[data-story-bubble="${id}"]`);
+      if (!el) return { exists: false };
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return {
+        exists: true,
+        opacity: Number(cs.opacity),
+        visible: cs.visibility === "visible",
+        inside: r.left >= -1 && r.top >= -1 && r.right <= w + 1 && r.bottom <= h + 1 && r.width > 0,
+        text: el.textContent.trim().slice(0, 60),
+      };
     },
-    { w: vp.w, h: vp.h },
+    { id, w: vp.w, h: vp.h },
   );
 }
 
-async function runInteractions(page, tag) {
+async function runInteractions(page) {
   const controls = {};
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(400);
-
+  await scrollToProgress(page, 0, "blueprint");
   controls.homeLink = (await page.locator('header a[href="#top"]').count()) === 1;
 
   await page.click('[data-testid="menu-open"]');
@@ -153,65 +160,54 @@ async function runInteractions(page, tag) {
   await page.locator('[data-testid="menu-drawer-backdrop"]').click({ position: { x: 20, y: 200 } });
   controls.menuBackdrop = (await count(page, "menu-drawer")) === 0;
 
-  await page.click('[data-testid="start-project-top"]');
-  controls.topPillOpensInquiry = (await count(page, "inquiry-modal")) === 1;
+  // Chapter rail: clicking a stop scrolls straight there.
+  await page.click('[data-chapter-rail] [data-stop="pool"]');
+  controls.railNavigates = await page
+    .waitForFunction(() => document.querySelector('[data-testid="hero"]').dataset.activeStop === "pool", null, {
+      timeout: 20000,
+    })
+    .then(() => true)
+    .catch(() => false);
+  controls.railAriaCurrent =
+    (await page.locator('[data-chapter-rail] [data-stop="pool"][aria-current="true"]').count()) === 1;
+
+  // Viewing modal from the top pill.
+  await page.click('[data-testid="book-viewing-top"]');
+  controls.topPillOpensViewing = (await count(page, "viewing-modal")) === 1;
   await page.keyboard.press("Escape");
 
-  await page.click('[data-testid="start-project-bottom"]');
-  controls.inquiryOpen = (await count(page, "inquiry-modal")) === 1;
-  await page.click('[data-testid="inquiry-submit"]');
-  controls.inquiryValidation =
-    (await count(page, "inquiry-error")) === 1 &&
-    (await page.locator('[data-testid="inquiry-error"]').getAttribute("role")) === "alert";
+  // Enquire stop: unit cards, CTA, modal with unit pre-selection, validation and confirmation.
+  await scrollToProgress(page, 0.97, "enquire");
+  controls.unitCards = (await page.locator('[data-testid="unit-cards"] li').count()) === 3;
+  controls.unitCardsVisible = await page.locator('[data-testid="unit-cards"]').isVisible();
+  const cta = page.locator('[data-testid="book-viewing-cta"]');
+  controls.ctaVisible = (await cta.isVisible()) && /Book a Private Viewing/.test(await cta.innerText());
+  await page.click('[data-testid="unit-penthouse"]');
+  controls.viewingOpen = (await count(page, "viewing-modal")) === 1;
+  controls.unitPreselected = (await page.locator('[data-testid="viewing-unit"]').inputValue()) === "penthouse";
+  await page.click('[data-testid="viewing-submit"]');
+  controls.viewingValidation =
+    (await count(page, "viewing-error")) === 1 &&
+    (await page.locator('[data-testid="viewing-error"]').getAttribute("role")) === "alert";
   await page.fill('input[name="name"]', "Test Person");
   await page.fill('input[name="email"]', "not-an-email");
-  await page.click('[data-testid="inquiry-submit"]');
-  controls.inquiryBadEmail = (await count(page, "inquiry-error")) === 1;
+  await page.click('[data-testid="viewing-submit"]');
+  controls.viewingBadEmail = (await count(page, "viewing-error")) === 1;
   await page.fill('input[name="email"]', "test@example.com");
-  await page.click('[data-testid="inquiry-submit"]');
-  controls.inquiryConfirm = (await count(page, "inquiry-confirmation")) === 1;
-  controls.inquiryIsPreview = /preview/i.test(await page.locator('[data-testid="inquiry-confirmation"]').innerText());
-  await page.click('[data-testid="inquiry-close"]');
-  controls.inquiryClose = (await count(page, "inquiry-modal")) === 0;
+  await page.click('[data-testid="viewing-submit"]');
+  controls.viewingConfirm = (await count(page, "viewing-confirmation")) === 1;
+  controls.viewingIsPreview = /preview/i.test(await page.locator('[data-testid="viewing-confirmation"]').innerText());
+  await page.click('[data-testid="viewing-close"]');
+  controls.viewingClose = (await count(page, "viewing-modal")) === 0;
 
-  const title = () => page.locator('[data-testid="feature-title"]').innerText();
-  const titles = [await title()];
-  await page.click('[data-testid="feature-next"]');
-  titles.push(await title());
-  await page.click('[data-testid="feature-next"]');
-  titles.push(await title());
-  const idx3 = await page.locator('[data-testid="feature-index"]').innerText();
-  await page.click('[data-testid="feature-next"]');
-  const wrapped = await title();
-  await page.click('[data-testid="feature-prev"]');
-  const back = await title();
-  controls.featureCycle =
-    new Set(titles).size === 3 && wrapped === titles[0] && back === titles[2] && /03 \/ 03/.test(idx3);
-  await page.click('[data-testid="feature-open"]');
-  controls.projectOpen = (await count(page, "project-modal")) === 1;
-  await page.click('[data-testid="project-close"]');
-  controls.projectClose = (await count(page, "project-modal")) === 0;
-
-  // Selected Works showcase: card opens the detail modal, CTA opens the inquiry.
-  await page.locator('[data-testid="work-aarau"]').scrollIntoViewIfNeeded();
-  await page.click('[data-testid="work-aarau"]');
-  controls.workOpensDetail =
-    (await count(page, "project-modal")) === 1 &&
-    /Aarau Timber Lofts/.test(await page.locator('[data-testid="project-modal"]').innerText());
-  await page.click('[data-testid="project-close"]');
-  await page.locator('[data-testid="start-project-works"]').scrollIntoViewIfNeeded();
-  await page.click('[data-testid="start-project-works"]');
-  controls.worksCta = (await count(page, "inquiry-modal")) === 1;
-  await page.keyboard.press("Escape");
-
-  for (const [k, v] of Object.entries(controls)) check(v, `${tag}: control ${k} failed`);
+  for (const [k, v] of Object.entries(controls)) check(v, `control ${k} failed`);
   return controls;
 }
 
 async function httpChecks(browser) {
   const ctx = await browser.newContext();
   const out = {};
-  for (const route of ["/", "/models/architectural-building.glb", "/robots.txt", "/sitemap.xml"]) {
+  for (const route of ["/", "/robots.txt", "/sitemap.xml"]) {
     const res = await ctx.request.get(new URL(route, url).toString());
     out[route] = res.status();
     check(res.status() === 200, `HTTP ${route} returned ${res.status()}`);
@@ -220,10 +216,13 @@ async function httpChecks(browser) {
       const missing = SECURITY_HEADERS.filter((h) => !headers[h]);
       check(missing.length === 0, `missing security headers ${missing.join(",")}`);
       check(!headers["x-powered-by"], "x-powered-by header present");
-      check(/wasm-unsafe-eval/.test(headers["content-security-policy"] || ""), "CSP lacks wasm-unsafe-eval");
+      check(!/wasm-unsafe-eval/.test(headers["content-security-policy"] || ""), "CSP still allows wasm-unsafe-eval");
       out.csp = headers["content-security-policy"];
     }
   }
+  const glb = await ctx.request.get(new URL("/models/architectural-building.glb", url).toString());
+  out.removedGlb = glb.status();
+  check(glb.status() === 404, `removed GLB still served (${glb.status()})`);
   await ctx.close();
   return out;
 }
@@ -238,9 +237,14 @@ async function openPage(browser, vp) {
   });
   page.on("pageerror", (e) => pageErrors.push(String(e)));
   await page.goto(url, { waitUntil: "networkidle" });
-  await page.waitForSelector('[data-model-loaded="true"]', { timeout: 60000 });
-  await page.waitForTimeout(1200);
+  await page.waitForSelector('[data-textures-loaded="true"]', { timeout: 90000, state: "attached" });
+  await page.waitForSelector('[data-scene-ready="true"]', { timeout: 90000, state: "attached" });
+  await page.waitForTimeout(1500);
   return { ctx, page, consoleErrors, pageErrors };
+}
+
+async function overflowOf(page) {
+  return page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
 }
 
 (async () => {
@@ -250,77 +254,58 @@ async function openPage(browser, vp) {
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox"],
   });
   const report = { url, mode };
-
   report.http = await httpChecks(browser);
 
-  // Desktop: four scroll stages, shots and pixel diffs.
   {
     const { ctx, page, consoleErrors, pageErrors } = await openPage(browser, DESKTOP);
-    const stages = [
-      ["00", 0, "stage-1"],
-      ["35", 0.35, "stage-2"],
-      ["70", 0.7, "stage-3"],
-      ["100", 1, "stage-4"],
-    ];
-    report.desktop = { stages: [] };
+    const attrs = await page.evaluate(() => {
+      const s = document.querySelector('[data-testid="hero"]');
+      return { fallback: s.dataset.webglFallbackReason || null, textureError: s.dataset.textureError || null };
+    });
+    check(!attrs.fallback && !attrs.textureError, `webgl/texture failure ${JSON.stringify(attrs)}`);
+    report.desktop = { stops: [], attrs };
     const files = {};
-    for (const [label, fraction, expectedStage] of stages) {
-      await scrollToStage(page, fraction);
-      const file = path.join(outDir, `stage-${label}.png`);
-      await page.screenshot({ path: file });
-      files[label] = file;
+    for (const [file, stop, p] of STOPS) {
+      await scrollToProgress(page, p, stop);
+      const dest = path.join(outDir, `${file}.png`);
+      await page.screenshot({ path: dest });
+      files[file] = dest;
       const info = await stageInfo(page);
-      report.desktop.stages.push({ label, ...info });
-      check(info.stage === expectedStage, `desktop ${label}%: stage ${info.stage}, expected ${expectedStage}`);
+      const entry = { file, ...info };
+      check(info.stop === stop, `desktop ${file}: active stop ${info.stop}, expected ${stop}`);
+      if (["lounge", "gym", "pool", "sauna", "apartment"].includes(stop)) {
+        const b = await bubbleState(page, stop, DESKTOP);
+        entry.bubble = b;
+        check(
+          b.exists && b.visible && b.opacity > 0.9 && b.inside,
+          `desktop ${stop}: story bubble ${JSON.stringify(b)}`,
+        );
+      }
+      report.desktop.stops.push(entry);
     }
-
-    const overflow = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+    const overflow = await overflowOf(page);
     check(overflow.sw <= overflow.iw, `desktop: horizontal overflow ${overflow.sw} > ${overflow.iw}`);
     report.desktop.overflow = overflow;
-
     const landmarks = await page.evaluate(() => ({
       header: document.querySelectorAll("header").length,
       main: document.querySelectorAll("main").length,
       h1: document.querySelectorAll("h1").length,
       footer: document.querySelectorAll("footer").length,
       lang: document.documentElement.lang,
+      stageHeight: document.querySelector('[data-testid="hero-scroll"]').offsetHeight / window.innerHeight,
     }));
     check(
       landmarks.header >= 1 && landmarks.main === 1 && landmarks.h1 === 1 && landmarks.footer === 1,
       `desktop: landmarks ${JSON.stringify(landmarks)}`,
     );
     check(landmarks.lang === "en", `desktop: html lang ${landmarks.lang}`);
+    check(
+      Math.abs(landmarks.stageHeight - 10) < 0.05,
+      `desktop: scroll height ${landmarks.stageHeight}vh/100, expected 10`,
+    );
     report.desktop.landmarks = landmarks;
 
-    // Callouts at 70%.
-    await scrollToStage(page, 0.7);
-    const pins = await pinsInViewport(page, DESKTOP);
-    report.desktop.pins = pins;
-    check(pins.length === 3, `desktop: expected 3 callout pins, found ${pins.length}`);
-    for (const p of pins) check(p.inside && p.opacity > 0.9, `desktop: pin ${p.id} not visible inside viewport`);
-
-    // Charcoal Selected Works at 100%.
-    await scrollToStage(page, 1);
-    const works = await page.evaluate(() => {
-      const el = document.querySelector('[data-section="selected-works"]');
-      const r = el.getBoundingClientRect();
-      return {
-        bg: getComputedStyle(el).backgroundColor,
-        top: r.top,
-        visible: r.top < window.innerHeight && r.bottom > 0,
-        heading: el.querySelector("h2")?.textContent,
-        cards: el.querySelectorAll('[data-testid^="work-"]').length,
-      };
-    });
-    report.desktop.works = works;
-    check(works.bg === "rgb(17, 18, 20)", `desktop: selected works bg ${works.bg}`);
-    check(
-      works.visible && works.heading === "Selected Works" && works.cards === 3,
-      `desktop: works ${JSON.stringify(works)}`,
-    );
-
-    report.desktop.controls = await runInteractions(page, "desktop");
-
+    report.desktop.controls = await runInteractions(page);
     check(consoleErrors.length === 0, `desktop: console errors ${JSON.stringify(consoleErrors)}`);
     check(pageErrors.length === 0, `desktop: page errors ${JSON.stringify(pageErrors)}`);
     report.desktop.consoleErrors = consoleErrors.length;
@@ -328,35 +313,35 @@ async function openPage(browser, vp) {
     await ctx.close();
 
     report.diffs = {};
-    for (const [a, b] of [
-      ["00", "35"],
-      ["35", "70"],
-      ["70", "100"],
-    ]) {
+    for (let i = 0; i < STOPS.length - 1; i++) {
+      const a = STOPS[i][0];
+      const b = STOPS[i + 1][0];
       const pct = await pixelDiff(browser, files[a], files[b]);
       report.diffs[`${a}->${b}`] = Number(pct.toFixed(2));
       check(pct > MIN_DIFF_PCT, `pixel diff ${a}->${b} is ${pct.toFixed(2)}%, needs > ${MIN_DIFF_PCT}%`);
     }
   }
 
-  // Mobile: 70% callouts, no overflow, no errors.
   {
     const { ctx, page, consoleErrors, pageErrors } = await openPage(browser, MOBILE);
-    await scrollToStage(page, 0.7);
-    await page.screenshot({ path: path.join(outDir, "mobile-stage-70.png") });
-    const pins = await pinsInViewport(page, MOBILE);
-    check(pins.length === 3, `mobile: expected 3 callout pins, found ${pins.length}`);
-    for (const p of pins) check(p.inside && p.opacity > 0.9, `mobile: pin ${p.id} not visible inside viewport`);
-    const overflow = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+    report.mobile = { stops: [] };
+    for (const [file, stop, p] of [
+      ["mobile-05-pool", "pool", 0.56],
+      ["mobile-07-apartment", "apartment", 0.84],
+    ]) {
+      await scrollToProgress(page, p, stop);
+      await page.screenshot({ path: path.join(outDir, `${file}.png`) });
+      const b = await bubbleState(page, stop, MOBILE);
+      report.mobile.stops.push({ file, bubble: b });
+      check(b.exists && b.visible && b.opacity > 0.9 && b.inside, `mobile ${stop}: story bubble ${JSON.stringify(b)}`);
+    }
+    const overflow = await overflowOf(page);
     check(overflow.sw <= overflow.iw, `mobile: horizontal overflow ${overflow.sw} > ${overflow.iw}`);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(600);
-    const box = await page.locator('[data-testid="feature-card"]').boundingBox();
-    const cardOk = !!box && box.y + box.height <= MOBILE.h + 1 && box.x >= 0 && box.x + box.width <= MOBILE.w + 1;
-    check(cardOk, `mobile: feature card out of viewport ${JSON.stringify(box)}`);
+    report.mobile.overflow = overflow;
     check(consoleErrors.length === 0, `mobile: console errors ${JSON.stringify(consoleErrors)}`);
     check(pageErrors.length === 0, `mobile: page errors ${JSON.stringify(pageErrors)}`);
-    report.mobile = { pins, overflow, cardOk, consoleErrors: consoleErrors.length, pageErrors: pageErrors.length };
+    report.mobile.consoleErrors = consoleErrors.length;
+    report.mobile.pageErrors = pageErrors.length;
     await ctx.close();
   }
 

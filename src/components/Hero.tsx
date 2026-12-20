@@ -3,19 +3,15 @@
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import BuildingScene from "./BuildingScene";
 import Modal, { CloseButton } from "./Modal";
-import ProjectArt from "./ProjectArt";
-import SelectedWorks from "./SelectedWorks";
-import { CALLOUTS, STAGE_LABELS } from "@/lib/building";
-import { PROJECTS } from "@/lib/projects";
+import { STOPS, STORIES, UNITS, type StopId } from "@/lib/residence";
 
-type Panel = null | "menu" | "inquiry" | "project";
+type Panel = null | "menu" | "viewing";
 
-const NAV: [string, string][] = [
-  ["Studio", "#studio"],
-  ["Projects", "#selected-works"],
-  ["Practice", "#studio"],
-  ["Journal", "#studio"],
-  ["Contact", "#studio"],
+const NAV: [string, StopId][] = [
+  ["The Residence", "blueprint"],
+  ["Amenities", "lounge"],
+  ["Show Apartment", "apartment"],
+  ["Availability", "enquire"],
 ];
 
 function Mark({ className = "" }: { className?: string }) {
@@ -46,137 +42,131 @@ function ArchGlyph() {
   );
 }
 
-function Pill({
-  children,
-  onClick,
-  dark,
-  testId,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  dark?: boolean;
-  testId: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-testid={testId}
-      className={
-        "flex h-10 items-center gap-3 rounded-full pl-4 pr-1.5 text-[11px] font-medium uppercase tracking-[0.02em] transition " +
-        (dark ? "bg-[#0B0B0D] text-white hover:bg-[#2a2c31]" : "bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]")
-      }
-    >
-      {children}
-    </button>
-  );
-}
+const GLASS =
+  "border border-white/50 bg-white/72 backdrop-blur-xl text-[#18191C] shadow-[0_8px_30px_rgba(20,18,14,0.18)]";
 
 export default function Hero() {
   const [panel, setPanel] = useState<Panel>(null);
-  const [index, setIndex] = useState(0);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const [unit, setUnit] = useState<string>(UNITS[1].id);
   const close = useCallback(() => setPanel(null), []);
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLElement>(null);
-  const project = PROJECTS[index];
 
-  const step = (d: number) => setIndex((i) => (i + d + PROJECTS.length) % PROJECTS.length);
+  const goTo = (id: StopId) => {
+    const wrap = wrapRef.current;
+    const stage = stageRef.current;
+    const stop = STOPS.find((s) => s.id === id);
+    if (!wrap || !stage || !stop) return;
+    const top = wrap.getBoundingClientRect().top + window.scrollY;
+    const range = wrap.offsetHeight - stage.offsetHeight;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: top + stop.p * range, behavior: reduced ? "auto" : "smooth" });
+  };
+
+  const openViewing = (preset?: string) => {
+    if (preset) setUnit(preset);
+    setSent(false);
+    setError("");
+    setPanel("viewing");
+  };
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const email = String(data.get("email") ?? "").trim();
     const name = String(data.get("name") ?? "").trim();
+    const email = String(data.get("email") ?? "").trim();
     if (!name) return setError("Please add your name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError("Please enter a valid email address.");
     setError("");
     setSent(true);
   };
 
-  const openInquiry = () => {
-    setSent(false);
-    setError("");
-    setPanel("inquiry");
-  };
+  const chosen = UNITS.find((u) => u.id === unit) ?? UNITS[1];
 
   return (
     <main>
-      <div ref={wrapRef} className="relative h-[350vh]" data-testid="hero-scroll">
+      <div ref={wrapRef} className="relative h-[1000vh]" data-testid="hero-scroll">
         <section
           ref={stageRef}
-          className="sticky top-0 flex h-[100svh] min-h-[640px] flex-col overflow-hidden bg-[linear-gradient(160deg,#F6F7F8_0%,#EBEEF0_100%)] px-5 pb-5 pt-5 md:px-9 md:pb-8 md:pt-7"
+          className="sticky top-0 h-[100svh] min-h-[560px] overflow-hidden bg-[#F5F6F7]"
           data-testid="hero"
-          data-scroll-stage="stage-1"
+          data-active-stop="blueprint"
           data-scroll-progress="0.00"
+          aria-label="The Akler Residence scroll walkthrough"
         >
           <BuildingScene wrapRef={wrapRef} stageRef={stageRef} />
 
           <div className="pointer-events-none absolute inset-0 z-10" data-testid="callouts">
-            {CALLOUTS.map((c) => (
-              <div
-                key={c.id}
-                data-callout-pin={c.id}
-                className="absolute left-0 top-0 flex items-center gap-2 opacity-0 will-change-transform"
-              >
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#18191C] ring-4 ring-white/70" />
-                <span className="whitespace-nowrap rounded-full bg-white/85 px-3 py-1.5 text-[11px] font-medium tracking-[-0.01em] text-[#18191C] backdrop-blur-md">
-                  {c.label}
-                </span>
-              </div>
-            ))}
+            {(Object.keys(STORIES) as StopId[]).map((id) => {
+              const s = STORIES[id];
+              if (!s) return null;
+              return (
+                <div key={id}>
+                  <span
+                    data-story-dot={id}
+                    style={{ opacity: 0 }}
+                    className="absolute left-0 top-0 -ml-[7px] -mt-[7px] block h-[14px] w-[14px] rounded-full bg-white shadow-[0_0_0_5px_rgba(255,255,255,0.35)] will-change-transform max-sm:hidden"
+                  />
+                  <div
+                    data-story-bubble={id}
+                    style={{ opacity: 0, visibility: "hidden" }}
+                    className={`absolute left-0 top-0 w-[320px] rounded-[20px] p-4 will-change-transform max-sm:bottom-[104px]! max-sm:left-4! max-sm:right-4! max-sm:top-auto! max-sm:w-auto! ${GLASS}`}
+                  >
+                    <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#6a5a43]">{s.tag}</p>
+                    <p className="mt-1 text-[17px] font-medium leading-tight tracking-[-0.02em]">{s.title}</p>
+                    <p className="mt-1.5 text-[13px] leading-[1.45] text-[#33363c]">{s.body}</p>
+                    <p className="mt-3 inline-block rounded-full bg-[#18191C] px-3 py-1 text-[11px] font-medium tracking-[0.02em] text-white">
+                      {s.pill}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          <div
-            data-stage-rail
-            aria-hidden="true"
-            className="pointer-events-none absolute right-2 top-[62%] z-10 flex items-center gap-3 md:right-5"
-          >
-            <span data-stage-label className="hidden text-[10px] uppercase tracking-[0.08em] text-[#4b4f57] md:block">
-              {STAGE_LABELS[1]}
-            </span>
-            <span className="relative block h-40 w-px bg-[#18191C]/20">
-              <span className="absolute left-0 top-0 block w-px bg-[#18191C]" style={{ height: "var(--rail, 0%)" }} />
-            </span>
-          </div>
-
-          <header className="relative z-10 flex items-center justify-between">
+          <header className="absolute inset-x-0 top-0 z-30 flex items-center justify-between px-5 pt-5 md:px-9 md:pt-7">
             <a
               href="#top"
-              className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.02em] text-[#18191C]"
+              className={`flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-medium tracking-[-0.02em] ${GLASS}`}
             >
               <Mark />
               Akler &amp; Stone
             </a>
             <nav className="flex items-center gap-2" aria-label="Primary">
-              <span className="hidden sm:block">
-                <Pill onClick={openInquiry} testId="start-project-top">
-                  Start a project
-                  <span className="grid h-7 w-7 place-items-center rounded-full bg-white">
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                      <rect x="1.5" y="2.5" width="9" height="7" rx="1.5" stroke="#18191C" strokeWidth="1.2" />
-                    </svg>
-                  </span>
-                </Pill>
-              </span>
-              <Pill dark onClick={() => setPanel("menu")} testId="menu-open">
+              <button
+                type="button"
+                onClick={() => openViewing()}
+                data-testid="book-viewing-top"
+                className="flex h-11 items-center rounded-full bg-[#18191C] px-4 text-[11px] font-medium uppercase tracking-[0.06em] text-white transition hover:bg-[#33363c]"
+              >
+                Book Viewing
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanel("menu")}
+                data-testid="menu-open"
+                className={`flex h-11 items-center gap-3 rounded-full pl-4 pr-1.5 text-[11px] font-medium uppercase tracking-[0.06em] ${GLASS}`}
+              >
                 Menu
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-white/15">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-[#18191C]">
                   <span className="flex gap-[3px]">
                     <i className="block h-[4px] w-[4px] rounded-full bg-white" />
                     <i className="block h-[4px] w-[4px] rounded-full bg-white" />
                   </span>
                 </span>
-              </Pill>
+              </button>
             </nav>
           </header>
 
-          <div className="relative z-10 mt-6 md:mt-8">
+          <div
+            style={{ opacity: "var(--headline-o, 1)" }}
+            className="pointer-events-none absolute inset-x-0 top-[96px] z-10 px-5 md:top-[110px] md:px-9"
+          >
             <h1
               id="top"
-              style={{ opacity: "var(--headline-o, 1)" }}
-              className="max-w-[14ch] text-[clamp(2.7rem,7.7vw,8.6rem)] font-medium leading-[0.94] tracking-[-0.04em] text-[#18191C] md:max-w-none"
+              className="max-w-[14ch] text-[clamp(2.6rem,7.2vw,8rem)] font-medium leading-[0.94] tracking-[-0.04em] text-[#18191C] md:max-w-none"
             >
               <span className="block whitespace-nowrap">Shaping Spaces</span>
               <span className="block whitespace-nowrap">
@@ -185,167 +175,89 @@ export default function Hero() {
                 Endure
               </span>
             </h1>
-            <p
-              style={{ opacity: "var(--thesis-o, 0)" }}
-              className="pointer-events-none absolute left-0 top-0 max-w-[22ch] text-[clamp(1.5rem,3.4vw,3.2rem)] font-medium leading-[1.04] tracking-[-0.03em] text-[#18191C] md:max-w-[26ch]"
-              data-testid="thesis"
-            >
-              Structure first, light second. A frame drawn once and built to hold.
+            <p className="mt-4 text-[13px] font-medium uppercase tracking-[0.14em] text-[#4b4f57]">
+              The Akler Residence
             </p>
           </div>
 
-          <div className="flex flex-1 items-end justify-center pb-4">
-            <p
-              style={{ opacity: "var(--cue-o, 1)" }}
-              className="pointer-events-none flex flex-col items-center gap-2 text-[11px] uppercase tracking-[0.1em] text-[#4b4f57]"
-              data-testid="scroll-cue"
-            >
-              Scroll to explore
-              <span className="block h-8 w-px bg-[#18191C]/50" />
-            </p>
-          </div>
+          <p
+            style={{ opacity: "var(--headline-o, 1)" }}
+            className="pointer-events-none absolute inset-x-0 bottom-[84px] z-10 flex flex-col items-center gap-2 text-[11px] uppercase tracking-[0.1em] text-[#4b4f57] md:bottom-8"
+            data-testid="scroll-cue"
+          >
+            Scroll to explore
+            <span className="block h-8 w-px bg-[#18191C]/50" />
+          </p>
 
-          <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-[330px]">
-              <p className="text-[13px] leading-[1.45] tracking-[-0.01em] text-[#2b2d33]">
-                Architecture that places people first.
-                <br />
-                We design homes, workplaces and public
-                <br />
-                spaces built with care, to last.
-              </p>
-              <div className="mt-4 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={openInquiry}
-                  data-testid="start-project-bottom"
-                  className="h-11 rounded-full bg-[#2a2c31] px-6 text-[13px] font-medium tracking-[-0.01em] text-white transition hover:bg-[#0B0B0D]"
-                >
-                  Start Project
-                </button>
-                <button
-                  type="button"
-                  aria-label="Open project index"
-                  data-testid="index-toggle"
-                  onClick={() => setPanel("menu")}
-                  className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
-                >
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                    <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                    <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                    <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
-                  </svg>
-                </button>
-                <a
-                  href="#selected-works"
-                  aria-label="Scroll to selected works"
-                  data-testid="scroll-down"
-                  className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
-                >
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path
-                      d="M8 3v10M3.5 8.5 8 13l4.5-4.5"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </a>
-              </div>
-            </div>
-
-            <aside
-              className="flex w-full items-stretch gap-2 md:w-[min(46vw,440px)]"
-              aria-label="Featured project"
-              data-testid="feature-card"
+          <div
+            data-units
+            style={{ opacity: 0, visibility: "hidden" }}
+            className="absolute inset-x-0 bottom-[68px] z-20 flex flex-col items-stretch gap-3 px-3 md:bottom-8 md:flex-row md:items-end md:justify-between md:px-9"
+          >
+            <ul
+              className={`flex w-full gap-2 rounded-[22px] p-2 md:w-auto md:gap-3 md:p-3 ${GLASS}`}
+              aria-label="Unit availability"
+              data-testid="unit-cards"
             >
-              <div className="flex min-w-0 flex-1 flex-col justify-between rounded-[22px] border border-white/70 bg-white/55 p-4 backdrop-blur-md">
-                <div>
-                  <h2
-                    className="text-[15px] font-medium leading-tight tracking-[-0.02em] text-[#18191C]"
-                    data-testid="feature-title"
-                  >
-                    {project.title}
-                  </h2>
-                  <p className="mt-1.5 text-[12px] leading-[1.4] text-[#4b4f57]">{project.blurb}</p>
-                </div>
-                <div className="mt-3 flex items-center gap-2">
+              {UNITS.map((u) => (
+                <li key={u.id} className="min-w-0 flex-1 md:w-[170px] md:flex-none">
                   <button
                     type="button"
-                    aria-label="Previous project"
-                    data-testid="feature-prev"
-                    onClick={() => step(-1)}
-                    className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
+                    onClick={() => openViewing(u.id)}
+                    data-testid={`unit-${u.id}`}
+                    className="w-full rounded-2xl bg-white/70 px-2 py-2.5 text-left transition hover:bg-white md:px-4 md:py-3"
                   >
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                      <path
-                        d="M7.5 2 3.5 6l4 4"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <span className="block text-[10px] uppercase tracking-[0.1em] text-[#6a5a43]">Available</span>
+                    <span className="mt-0.5 block text-[12px] font-medium leading-tight tracking-[-0.01em] md:text-[15px]">
+                      {u.label} · {u.size}
+                    </span>
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Next project"
-                    data-testid="feature-next"
-                    onClick={() => step(1)}
-                    className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                      <path
-                        d="M4.5 2 8.5 6l-4 4"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
-                  <span
-                    className="ml-auto text-[11px] tabular-nums tracking-[0.04em] text-[#4b4f57]"
-                    data-testid="feature-index"
-                  >
-                    {String(index + 1).padStart(2, "0")} / {String(PROJECTS.length).padStart(2, "0")}
-                  </span>
-                </div>
-              </div>
-              <div className="relative h-[132px] w-[132px] shrink-0 overflow-hidden rounded-[22px] md:h-[140px] md:w-[140px]">
-                <ProjectArt id={project.id} className="h-full w-full" />
-                <button
-                  type="button"
-                  aria-label={`Open ${project.title}`}
-                  data-testid="feature-open"
-                  onClick={() => setPanel("project")}
-                  className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-[#0B0B0D] text-white transition hover:scale-105"
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <path
-                      d="M3 9 9 3M4 3h5v5"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </aside>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => openViewing()}
+              data-testid="book-viewing-cta"
+              className="h-12 rounded-full bg-[#18191C] px-7 text-[13px] font-medium tracking-[-0.01em] text-white shadow-[0_8px_30px_rgba(20,18,14,0.28)] transition hover:bg-[#33363c] md:mr-14"
+            >
+              Book a Private Viewing
+            </button>
           </div>
+
+          <nav
+            data-chapter-rail
+            aria-label="Chapters"
+            className={`absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1 md:bottom-auto md:left-auto md:right-5 md:top-1/2 md:-translate-y-1/2 md:translate-x-0 md:flex-col md:items-end md:gap-1 md:p-1.5 ${GLASS}`}
+          >
+            {STOPS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                data-stop={s.id}
+                aria-label={s.label}
+                onClick={() => goTo(s.id)}
+                className="group flex h-8 min-w-8 items-center justify-center gap-2 rounded-full px-1.5 text-[11px] font-medium tracking-[0.02em] text-[#4b4f57] transition hover:bg-white aria-[current=true]:bg-[#18191C] aria-[current=true]:text-white md:h-8 md:justify-end md:px-3"
+              >
+                <span className="hidden md:inline" aria-hidden="true">
+                  {s.label}
+                </span>
+                <span
+                  className="block h-2 w-2 rounded-full bg-current opacity-70 group-aria-[current=true]:opacity-100 md:hidden"
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+          </nav>
         </section>
       </div>
 
-      <SelectedWorks
-        onOpenProject={(i) => {
-          setIndex(i);
-          setPanel("project");
-        }}
-        onStart={openInquiry}
-      />
+      <footer className="bg-[#18191C] px-6 py-8 text-[12px] leading-relaxed text-[#b9bcc3]">
+        <p>
+          The Akler Residence by Akler &amp; Stone. An interactive preview: no enquiry is sent or stored. Textures: CC0
+          Poly Haven.
+        </p>
+      </footer>
 
       <Modal open={panel === "menu"} onClose={close} label="Navigation" variant="drawer" testId="menu-drawer">
         <div className="flex items-center justify-between">
@@ -353,15 +265,18 @@ export default function Hero() {
           <CloseButton onClick={close} testId="menu-close" />
         </div>
         <ul className="mt-10 space-y-1">
-          {NAV.map(([item, href]) => (
+          {NAV.map(([item, stop]) => (
             <li key={item}>
-              <a
-                href={href}
-                onClick={close}
-                className="block py-1 text-[clamp(2rem,5vw,2.8rem)] font-medium tracking-[-0.04em] text-[#18191C] transition hover:translate-x-1 hover:text-[#585D66]"
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  goTo(stop);
+                }}
+                className="block py-1 text-left text-[clamp(1.8rem,5vw,2.6rem)] font-medium tracking-[-0.04em] text-[#18191C] transition hover:translate-x-1 hover:text-[#585D66]"
               >
                 {item}
-              </a>
+              </button>
             </li>
           ))}
         </ul>
@@ -381,21 +296,22 @@ export default function Hero() {
         </dl>
       </Modal>
 
-      <Modal open={panel === "inquiry"} onClose={close} label="Project inquiry" testId="inquiry-modal">
+      <Modal open={panel === "viewing"} onClose={close} label="Book a Private Viewing" testId="viewing-modal">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-medium tracking-[-0.03em] text-[#18191C]">Start a project</h2>
+            <h2 className="text-2xl font-medium tracking-[-0.03em] text-[#18191C]">Book a Private Viewing</h2>
             <p className="mt-1 text-[13px] text-[#4b4f57]">
               Interactive preview: the form is validated here but not sent anywhere.
             </p>
           </div>
-          <CloseButton onClick={close} testId="inquiry-close" />
+          <CloseButton onClick={close} testId="viewing-close" />
         </div>
         {sent ? (
-          <div className="mt-8 rounded-2xl bg-white p-6" role="status" data-testid="inquiry-confirmation">
-            <p className="text-lg font-medium tracking-[-0.02em] text-[#18191C]">Inquiry preview complete.</p>
+          <div className="mt-8 rounded-2xl bg-white p-6" role="status" data-testid="viewing-confirmation">
+            <p className="text-lg font-medium tracking-[-0.02em] text-[#18191C]">Viewing request preview complete.</p>
             <p className="mt-1 text-[13px] text-[#4b4f57]">
-              This is an interactive studio inquiry preview. Nothing was sent and nothing was stored.
+              This is an interactive preview for the {chosen.label} ({chosen.size}). Nothing was sent and nothing was
+              stored.
             </p>
             <button
               type="button"
@@ -406,7 +322,23 @@ export default function Hero() {
             </button>
           </div>
         ) : (
-          <form onSubmit={submit} noValidate className="mt-6 space-y-4" data-testid="inquiry-form">
+          <form onSubmit={submit} noValidate className="mt-6 space-y-4" data-testid="viewing-form">
+            <label className="block text-[12px] font-medium uppercase tracking-[0.05em] text-[#4b4f57]">
+              Residence
+              <select
+                name="unit"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                data-testid="viewing-unit"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#D8DCE0] bg-white px-3 text-[15px] normal-case tracking-normal text-[#18191C] outline-none focus:border-[#18191C]"
+              >
+                {UNITS.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.label} · {u.size}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="block text-[12px] font-medium uppercase tracking-[0.05em] text-[#4b4f57]">
               Name
               <input
@@ -424,64 +356,20 @@ export default function Hero() {
                 className="mt-1.5 h-11 w-full rounded-xl border border-[#D8DCE0] bg-white px-3 text-[15px] normal-case tracking-normal text-[#18191C] outline-none focus:border-[#18191C]"
               />
             </label>
-            <label className="block text-[12px] font-medium uppercase tracking-[0.05em] text-[#4b4f57]">
-              Project type
-              <select
-                name="type"
-                className="mt-1.5 h-11 w-full rounded-xl border border-[#D8DCE0] bg-white px-3 text-[15px] normal-case tracking-normal text-[#18191C] outline-none focus:border-[#18191C]"
-              >
-                <option>Private home</option>
-                <option>Workplace</option>
-                <option>Public building</option>
-                <option>Masterplan</option>
-              </select>
-            </label>
-            <label className="block text-[12px] font-medium uppercase tracking-[0.05em] text-[#4b4f57]">
-              Message
-              <textarea
-                name="message"
-                rows={3}
-                className="mt-1.5 w-full rounded-xl border border-[#D8DCE0] bg-white px-3 py-2 text-[15px] normal-case tracking-normal text-[#18191C] outline-none focus:border-[#18191C]"
-              />
-            </label>
             {error && (
-              <p role="alert" className="text-[13px] text-[#9b1c1c]" data-testid="inquiry-error">
+              <p role="alert" className="text-[13px] text-[#9b1c1c]" data-testid="viewing-error">
                 {error}
               </p>
             )}
             <button
               type="submit"
-              data-testid="inquiry-submit"
+              data-testid="viewing-submit"
               className="h-11 rounded-full bg-[#0B0B0D] px-6 text-[13px] font-medium text-white transition hover:bg-[#2a2c31]"
             >
-              Preview inquiry
+              Request viewing
             </button>
           </form>
         )}
-      </Modal>
-
-      <Modal open={panel === "project"} onClose={close} label={project.title} testId="project-modal">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[12px] uppercase tracking-[0.06em] text-[#7a7f88]">
-              {project.place}, {project.year}
-            </p>
-            <h2 className="mt-1 text-2xl font-medium tracking-[-0.03em] text-[#18191C]">{project.title}</h2>
-          </div>
-          <CloseButton onClick={close} testId="project-close" />
-        </div>
-        <div className="mt-5 overflow-hidden rounded-2xl">
-          <ProjectArt id={project.id} className="aspect-[4/3] w-full" />
-        </div>
-        <p className="mt-5 text-[14px] leading-relaxed text-[#4b4f57]">{project.detail}</p>
-        <dl className="mt-5 grid grid-cols-3 gap-3 text-[12px]">
-          {project.facts.map(([k, v]) => (
-            <div key={k} className="rounded-xl bg-white p-3">
-              <dt className="text-[#7a7f88]">{k}</dt>
-              <dd className="mt-0.5 font-medium text-[#18191C]">{v}</dd>
-            </div>
-          ))}
-        </dl>
       </Modal>
     </main>
   );

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- Rebuilt as The Akler Residence: a pinned 1000vh walkthrough with eight stops (Plan, Exterior, Lounge, Gym, Pool,
+  Sauna, Residence, Enquire), a floating story bubble per space and an interactive chapter rail.
+- Real CC0 Poly Haven PBR texture sets (18 lossless WebP maps) with ACES filmic tone mapping, a RoomEnvironment PMREM
+  environment, soft PCF shadows, physical glass and slate-teal animated pool water.
+- One shared coordinate map (`src/lib/residence.ts`) drives geometry and the camera splines; `tests/clip-check.mjs`
+  proves the camera never touches a wall or furniture block.
+- New unit availability cards and a `Book a Private Viewing` preview modal.
+- Removed the GLB skeleton, `SelectedWorks`, `ProjectArt`, `building.ts` and `projects.ts`; CSP no longer needs
+  `'wasm-unsafe-eval'`.
+- Rewrote `tests/verify.cjs`: ten screenshots, seven pixel diffs, bubbles, rail, menu and modal checks.
+
 ## 0.3.0
 
 - Replaced the procedural city with a real MIT-licensed 5-storey BIM building model (`ThatOpen/engine_components`,
