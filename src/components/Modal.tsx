@@ -21,7 +21,9 @@ export default function Modal({ open, onClose, label, variant = "center", childr
     const panel = panelRef.current;
     const focusables = () =>
       Array.from(
-        panel?.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])") ?? [],
+        panel?.querySelectorAll<HTMLElement>(
+          "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
+        ) ?? [],
       ).filter((el) => !el.hasAttribute("disabled"));
     focusables()[0]?.focus();
 

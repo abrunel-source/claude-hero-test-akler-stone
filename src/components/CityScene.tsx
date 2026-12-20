@@ -56,7 +56,8 @@ function disposeGroup(group: THREE.Group) {
 
 type Controls = { stop: () => void };
 
-function startWebGL(host: HTMLElement, city: City, reduced: boolean): Controls | null {
+/** Returns the controls, or a concrete string reason when WebGL cannot start. */
+function startWebGL(host: HTMLElement, city: City, reduced: boolean): Controls | string {
   const canvas = document.createElement("canvas");
   let renderer: THREE.WebGLRenderer;
   try {
@@ -67,10 +68,13 @@ function startWebGL(host: HTMLElement, city: City, reduced: boolean): Controls |
       preserveDrawingBuffer: true,
       powerPreference: "high-performance",
     });
-  } catch {
-    return null;
+  } catch (err) {
+    return `WebGL renderer creation failed: ${err instanceof Error ? err.message : String(err)}`;
   }
-  if (!renderer.getContext()) return null;
+  if (!renderer.getContext()) {
+    renderer.dispose();
+    return "WebGL context unavailable";
+  }
 
   canvas.dataset.renderer = "webgl";
   canvas.className = "absolute inset-0 h-full w-full";
@@ -142,9 +146,11 @@ function startWebGL(host: HTMLElement, city: City, reduced: boolean): Controls |
 }
 
 /** Clean 2D isometric renderer used when WebGL is unavailable. */
-function start2D(host: HTMLElement, city: City, reduced: boolean): Controls {
+function start2D(host: HTMLElement, city: City, reduced: boolean, fallbackReason: string): Controls {
   const canvas = document.createElement("canvas");
   canvas.dataset.renderer = "canvas2d";
+  canvas.dataset.webglFallbackReason = fallbackReason;
+  console.warn(`[CityScene] Falling back to the 2D canvas renderer. ${fallbackReason}`);
   canvas.className = "absolute inset-0 h-full w-full";
   host.appendChild(canvas);
   const ctx = canvas.getContext("2d");
@@ -197,7 +203,7 @@ function start2D(host: HTMLElement, city: City, reduced: boolean): Controls {
       const sy = (-ELEV_K * rx + 2 * y - ELEV_K * rz) * UN - ty;
       return [ox + sx * k, oy - sy * k];
     };
-    const depth = (x: number, z: number) => (x * ca + z * sa) + (-x * sa + z * ca);
+    const depth = (x: number, z: number) => x * ca + z * sa + (-x * sa + z * ca);
 
     if (ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -241,11 +247,36 @@ function start2D(host: HTMLElement, city: City, reduced: boolean): Controls {
             ctx.fill();
           };
           // Silhouette: bottom and top rectangles plus the four sides.
-          poly([[x0, f.h, z0], [x1, f.h, z0], [x1, f.h, z1], [x0, f.h, z1]]);
-          poly([[x0, 0, z0], [x1, 0, z0], [x1, f.h, z0], [x0, f.h, z0]]);
-          poly([[x1, 0, z0], [x1, 0, z1], [x1, f.h, z1], [x1, f.h, z0]]);
-          poly([[x1, 0, z1], [x0, 0, z1], [x0, f.h, z1], [x1, f.h, z1]]);
-          poly([[x0, 0, z1], [x0, 0, z0], [x0, f.h, z0], [x0, f.h, z1]]);
+          poly([
+            [x0, f.h, z0],
+            [x1, f.h, z0],
+            [x1, f.h, z1],
+            [x0, f.h, z1],
+          ]);
+          poly([
+            [x0, 0, z0],
+            [x1, 0, z0],
+            [x1, f.h, z0],
+            [x0, f.h, z0],
+          ]);
+          poly([
+            [x1, 0, z0],
+            [x1, 0, z1],
+            [x1, f.h, z1],
+            [x1, f.h, z0],
+          ]);
+          poly([
+            [x1, 0, z1],
+            [x0, 0, z1],
+            [x0, f.h, z1],
+            [x1, f.h, z1],
+          ]);
+          poly([
+            [x0, 0, z1],
+            [x0, 0, z0],
+            [x0, f.h, z0],
+            [x0, f.h, z1],
+          ]);
         }
         strokeLines(part.secondary, COLORS.secondary, 0.9);
         strokeLines(part.primary, COLORS.primary);
@@ -274,9 +305,12 @@ export default function CityScene() {
     if (!host) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const city = buildCity();
-    const controls = startWebGL(host, city, reduced) ?? start2D(host, city, reduced);
+    const started = startWebGL(host, city, reduced);
+    const controls = typeof started === "string" ? start2D(host, city, reduced, started) : started;
     return () => controls.stop();
   }, []);
 
-  return <div ref={hostRef} className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="city-scene" />;
+  return (
+    <div ref={hostRef} className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="city-scene" />
+  );
 }

@@ -38,7 +38,17 @@ function ArchGlyph() {
   );
 }
 
-function Pill({ children, onClick, dark, testId }: { children: React.ReactNode; onClick: () => void; dark?: boolean; testId: string }) {
+function Pill({
+  children,
+  onClick,
+  dark,
+  testId,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  dark?: boolean;
+  testId: string;
+}) {
   return (
     <button
       type="button"
@@ -67,7 +77,7 @@ export default function Hero() {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const email = String(data.get("email") ?? "");
+    const email = String(data.get("email") ?? "").trim();
     const name = String(data.get("name") ?? "").trim();
     if (!name) return setError("Please add your name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError("Please enter a valid email address.");
@@ -170,7 +180,13 @@ export default function Hero() {
                 className="grid h-11 w-11 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] transition hover:bg-[#d8dce0]"
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                  <path
+                    d="M8 3v10M3.5 8.5 8 13l4.5-4.5"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
                 </svg>
               </a>
             </div>
@@ -183,7 +199,10 @@ export default function Hero() {
           >
             <div className="flex min-w-0 flex-1 flex-col justify-between rounded-[22px] border border-white/70 bg-white/55 p-4 backdrop-blur-md">
               <div>
-                <h2 className="text-[15px] font-medium leading-tight tracking-[-0.02em] text-[#18191C]" data-testid="feature-title">
+                <h2
+                  className="text-[15px] font-medium leading-tight tracking-[-0.02em] text-[#18191C]"
+                  data-testid="feature-title"
+                >
                   {project.title}
                 </h2>
                 <p className="mt-1.5 text-[12px] leading-[1.4] text-[#4b4f57]">{project.blurb}</p>
@@ -197,7 +216,13 @@ export default function Hero() {
                   className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
                 >
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <path d="M7.5 2 3.5 6l4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <path
+                      d="M7.5 2 3.5 6l4 4"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </svg>
                 </button>
                 <button
@@ -208,10 +233,19 @@ export default function Hero() {
                   className="grid h-8 w-8 place-items-center rounded-full bg-[#E3E6E9] text-[#18191C] hover:bg-[#d8dce0]"
                 >
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <path d="M4.5 2 8.5 6l-4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <path
+                      d="M4.5 2 8.5 6l-4 4"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </svg>
                 </button>
-                <span className="ml-auto text-[11px] tabular-nums tracking-[0.04em] text-[#4b4f57]" data-testid="feature-index">
+                <span
+                  className="ml-auto text-[11px] tabular-nums tracking-[0.04em] text-[#4b4f57]"
+                  data-testid="feature-index"
+                >
                   {String(index + 1).padStart(2, "0")} / {String(PROJECTS.length).padStart(2, "0")}
                 </span>
               </div>
@@ -226,7 +260,13 @@ export default function Hero() {
                 className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-[#0B0B0D] text-white transition hover:scale-105"
               >
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                  <path d="M3 9 9 3M4 3h5v5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                  <path
+                    d="M3 9 9 3M4 3h5v5"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
                 </svg>
               </button>
             </div>
@@ -238,8 +278,9 @@ export default function Hero() {
         <div className="mx-auto grid max-w-[1100px] gap-10 md:grid-cols-3">
           <h2 className="text-3xl font-medium tracking-[-0.03em] text-[#18191C] md:col-span-1">The studio</h2>
           <p className="text-[15px] leading-relaxed text-[#4b4f57] md:col-span-2">
-            Akler &amp; Stone is an independent architecture practice working across Cape Town and Aarau. We keep the team small, draw
-            everything by hand first and stay with each building from the first sketch to the last handover.
+            Akler &amp; Stone is an independent architecture practice working across Cape Town and Aarau. We keep the
+            team small, draw everything by hand first and stay with each building from the first sketch to the last
+            handover.
           </p>
         </div>
       </section>
@@ -282,14 +323,18 @@ export default function Hero() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-2xl font-medium tracking-[-0.03em] text-[#18191C]">Start a project</h2>
-            <p className="mt-1 text-[13px] text-[#4b4f57]">Tell us about the site and what you have in mind.</p>
+            <p className="mt-1 text-[13px] text-[#4b4f57]">
+              Interactive preview: the form is validated here but not sent anywhere.
+            </p>
           </div>
           <CloseButton onClick={close} testId="inquiry-close" />
         </div>
         {sent ? (
           <div className="mt-8 rounded-2xl bg-white p-6" role="status" data-testid="inquiry-confirmation">
-            <p className="text-lg font-medium tracking-[-0.02em] text-[#18191C]">Thank you, we have your note.</p>
-            <p className="mt-1 text-[13px] text-[#4b4f57]">A partner will reply within two working days.</p>
+            <p className="text-lg font-medium tracking-[-0.02em] text-[#18191C]">Inquiry preview complete.</p>
+            <p className="mt-1 text-[13px] text-[#4b4f57]">
+              This is an interactive studio inquiry preview. Nothing was sent and nothing was stored.
+            </p>
             <button
               type="button"
               onClick={close}
@@ -347,7 +392,7 @@ export default function Hero() {
               data-testid="inquiry-submit"
               className="h-11 rounded-full bg-[#0B0B0D] px-6 text-[13px] font-medium text-white transition hover:bg-[#2a2c31]"
             >
-              Send inquiry
+              Preview inquiry
             </button>
           </form>
         )}

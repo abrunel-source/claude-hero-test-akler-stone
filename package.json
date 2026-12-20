@@ -1,13 +1,16 @@
 {
   "name": "claude-hero-test-akler-stone",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:e2e": "node tests/verify.cjs"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -24,6 +27,7 @@
     "@types/three": "0.180.0",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
